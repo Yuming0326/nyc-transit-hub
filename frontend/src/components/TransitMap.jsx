@@ -16,9 +16,14 @@ export default function TransitMap({ data, selectedId, onSelect }) {
     const coordinates = [...collectCoordinates(data?.geometry), ...entities.map(item => [item.longitude, item.latitude])]
       .filter(([lng, lat]) => Number.isFinite(lng) && Number.isFinite(lat));
     if (!coordinates.length) return null;
-    const lngs = coordinates.map(point => point[0]);
-    const lats = coordinates.map(point => point[1]);
-    const bounds = { minLng: Math.min(...lngs), maxLng: Math.max(...lngs), minLat: Math.min(...lats), maxLat: Math.max(...lats) };
+    // A loop, not Math.min(...array): the full subway geometry has too many points to spread as arguments.
+    const bounds = { minLng: Infinity, maxLng: -Infinity, minLat: Infinity, maxLat: -Infinity };
+    for (const [lng, lat] of coordinates) {
+      if (lng < bounds.minLng) bounds.minLng = lng;
+      if (lng > bounds.maxLng) bounds.maxLng = lng;
+      if (lat < bounds.minLat) bounds.minLat = lat;
+      if (lat > bounds.maxLat) bounds.maxLat = lat;
+    }
     const project = ([lng, lat]) => [24 + ((lng - bounds.minLng) / (bounds.maxLng - bounds.minLng || 1)) * 752, 476 - ((lat - bounds.minLat) / (bounds.maxLat - bounds.minLat || 1)) * 452];
     const lines = (data?.geometry?.features || []).flatMap(feature => {
       const raw = feature?.geometry?.coordinates || [];
