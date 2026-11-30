@@ -159,29 +159,29 @@ incremental redeployment and hosted end-to-end checks remain joint follow-up.
 | B1 | Configure Firebase project, Google Auth, and Firestore. | S7 | Complete in S7: Firebase project, Google Auth and Firestore configured by Yuming. Reuse existing project. |
 | B2 | Configure local/deployed authorized domains. | B1, S7 | Complete in S7 for current localhost/deployed frontend domains. Remaining: configure/verify any future hostname changes. |
 | B3 | Configure frontend Firebase settings with Zhaorui and backend credentials securely. | B1 | Complete in S7 for current frontend settings/backend credentials. Remaining: new environment/feature configuration as needed; keep secrets backend-only. |
-| B4 | Verify sign-in/out, reload/session restoration, canceled sign-in, and errors. | B2, B3, C12 | Complete portion: existing Google sign-in and hosted account checks confirmed in S7; session listener/restoration code present. Remaining: explicitly record canceled/failed popup, sign-out and reload cases, and regressions across future screens; no separate case-by-case browser evidence claimed. Nov 30 code: closing the popup is silent; blocked/offline/unknown failures show readable messages; a "Checking sign-in…" state replaces the signed-out flash on reload; Firebase Auth outages during token revocation checks return 503 instead of 401. Covered by frontend/backend tests; hosted browser pass still to record. |
-| B5 | Verify protected API token checks and user derivation. | B3 | Missing/invalid tokens cannot access private records. |
-| B6 | Deploy/verify intended Firestore rules and backend authorization. | B1, B5 | Direct client access and backend access match the design. |
+| B4 | Verify sign-in/out, reload/session restoration, canceled sign-in, and errors. | B2, B3, C12 | Complete portion: existing Google sign-in and hosted account checks confirmed in S7; session listener/restoration code present. Remaining: explicitly record canceled/failed popup, sign-out and reload cases, and regressions across future screens; no separate case-by-case browser evidence claimed. Nov 30 code: closing the popup is silent; blocked/offline/unknown failures show readable messages; a "Checking sign-in…" state replaces the signed-out flash on reload; Firebase Auth outages during token revocation checks return 503 instead of 401. Covered by frontend/backend tests; hosted browser pass still to record. **Hosted pass Nov 30 (Yuming):** canceled popup shows no error, sign-in, reload restores the session with saved station after "Checking sign-in…", sign-out clears saved stations. |
+| B5 | Verify protected API token checks and user derivation. | B3 | Complete (PR #5, Nov 28): verified ID tokens with revocation checks, uid derived server-side only; 401 for missing/invalid/revoked tokens. Nov 30 (PR #6): Firebase outages return 503, not 401. Offline tests plus real-Firebase evidence in personalization-verification.json. |
+| B6 | Deploy/verify intended Firestore rules and backend authorization. | B1, B5 | Complete (PR #5): deny-direct-client rules retained; a real signed-in REST read was rejected while Flask Admin SDK writes succeeded (personalization-verification.json). |
 
 ### B. Favorites and preferences
 
 | ID | Small task | Depends on | Completion check |
 | --- | --- | --- | --- |
 | B7 | Define saved-item records for stations, bus stops, and routes; agree on existing-favorite migration. | S3, S4 (complete) | Complete: typed station/stop/route identity, storage compatibility and legacy/v2 migration contract defined in API contract. Remaining migration implementation belongs to B8. |
-| B8 | Complete validated add/list/remove operations and duplicate prevention. | B5, B7 | Complete portion: existing station-only add/list/remove with document upsert. Remaining: implement v2 bus/route operations and compatibility projection, validate types, duplicate/concurrent behavior and retired-item removal. |
-| B9 | Verify persistence across reload/sign-in sessions. | B8 | Complete portion: existing station favorites checks confirmed locally/hosted in S7; remount persistence covered by simulated-store tests. Remaining: explicit cross-sign-in and all new saved-type persistence cases. |
-| B10 | Verify isolation using two accounts. | B8 | Users cannot read/change each other's records. |
-| B11 | Persist enable/disable notification subscription preferences. | B5, S4/B7 (definitions complete); independent of favorite saves | Preferences can be changed and restored. |
-| B12 | Define/store notification read state. | B5, S4 | Complete portion: read/unread fields, timestamps and API defined in S4. Remaining: persist read state/counts and verify concurrent/user-isolated updates. |
+| B8 | Complete validated add/list/remove operations and duplicate prevention. | B5, B7 | Complete (PR #5): `/api/v2/favorites` for subway stations/routes and bus stops/routes, legacy `/api/favorites` interoperates, upserts deduplicate, retired items stay removable, concurrent writes serialized per user. Remaining: C13 frontend controls for bus/route favorites. |
+| B9 | Verify persistence across reload/sign-in sessions. | B8 | Complete portion: station favorites confirmed locally/hosted in S7; PR #5 verified Firestore persistence across app restart for all saved types with real Firebase users. Remaining: a hosted browser sign-out/sign-in check (with B4/B23). |
+| B10 | Verify isolation using two accounts. | B8 | Complete (PR #5): two real temporary Firebase users could not read or change each other's records; signed cursors are user-scoped (personalization-verification.json). |
+| B11 | Persist enable/disable notification subscription preferences. | B5, S4/B7 (definitions complete); independent of favorite saves | Complete (PR #5): `/api/subscriptions` enable/disable/remove persisted in Firestore with server timestamps, independent of favorites. Remaining: C13/C14 frontend controls. |
+| B12 | Define/store notification read state. | B5, S4 | Complete (PR #5): read state, read_at and unread counts persisted transactionally; concurrent and user-isolated updates tested. |
 
 ### C. Status and equipment services
 
 | ID | Small task | Depends on | Completion check |
 | --- | --- | --- | --- |
-| B13 | Define status labels/precedence from actual normalized source fields, with Yuming. | S4 examples (ready); Y9 for subway, Y11 for bus validation | Complete portion: status/impact enums and conservative precedence defined in S4. Remaining: verify actual source effects/authoritative status mapping; unknown stays explicit. |
-| B14 | Implement status responses with unknown/unavailable states and source timing information. | B13 | Retrieval failure never implies normal service. |
-| B15 | Retrieve equipment information and reported outages; map to stations using shared IDs. | S4, Y2 | Station associations and source timestamps are correct. |
-| B16 | Distinguish reported outage, known status, unknown, and unavailable where supported. | B15 | No-outage results do not falsely prove accessibility. |
+| B13 | Define status labels/precedence from actual normalized source fields, with Yuming. | S4 examples (ready); Y9 for subway, Y11 for bus validation | Complete (PR #5): `disruption` only from source-classified GTFS-RT effects; everything else stays `unknown` (no feed proves normal service). Hosted `/api/service-status` responded on Nov 30. |
+| B14 | Implement status responses with unknown/unavailable states and source timing information. | B13 | Complete (PR #5): `/api/service-status?mode=subway\|bus` returns source and updated_at; feed failure returns 503, never normal. |
+| B15 | Retrieve equipment information and reported outages; map to stations using shared IDs. | S4, Y2 | Complete (PR #5): official MTA elevator/escalator inventory and outage feeds mapped through the GTFS catalog only; `updated_at` is the source HTTP Date (payload has no timestamp; limitation documented). |
+| B16 | Distinguish reported outage, known status, unknown, and unavailable where supported. | B15 | Complete (PR #5): `reported_outage` only for current, non-upcoming outages; otherwise `unknown` with partial/unknown coverage; source failure 503. |
 
 B13–B14 can start with subway alerts before the bus adapter finishes.
 
@@ -189,18 +189,18 @@ B13–B14 can start with subway alerts before the bus adapter finishes.
 
 | ID | Small task | Depends on | Completion check |
 | --- | --- | --- | --- |
-| B17 | Match normalized alerts to route/station/stop subscriptions using supported affected-entity data. | S4 examples, B11; Y9 for subway, Y11 for bus live matching | Matching is relevant and its limitations are documented. |
-| B18 | Identify new/materially changed notices; deduplicate refreshes and concurrent evaluation. | B17 | Unchanged alerts do not repeatedly notify. |
-| B19 | Expose notification list/unread/mark-as-read operations; define refresh evaluation while app is open. | B12, B18, S4 | Complete portion: list/unread/read and explicit refresh-evaluation interface defined in S4. Remaining: implement evaluator/API, transactional deduplication and verify UI workflow. |
-| B20 | Verify unsubscribe and cross-user behavior. | B19 | Disabled subscriptions stop new notifications; data stays private. |
+| B17 | Match normalized alerts to route/station/stop subscriptions using supported affected-entity data. | S4 examples, B11; Y9 for subway, Y11 for bus live matching | Complete (PR #5): exact selector matching (AND within a selector, OR across), no route-to-station broadening; limitations in personalization-handoff.md. |
+| B18 | Identify new/materially changed notices; deduplicate refreshes and concurrent evaluation. | B17 | Complete (PR #5): content-revision IDs, transactional dedupe; concurrent evaluation tested. Real-Firebase check used a synthetic alert, not a live MTA event. |
+| B19 | Expose notification list/unread/mark-as-read operations; define refresh evaluation while app is open. | B12, B18, S4 | Complete backend (PR #5): `POST /api/notifications/evaluate`, `GET /api/notifications`, `PATCH /api/notifications/:id`. Remaining: frontend notifications panel and its refresh loop (at most every 30 s). |
+| B20 | Verify unsubscribe and cross-user behavior. | B19 | Complete (PR #5): disabling/removing a subscription stops new notices even mid-evaluation; existing notices kept; per-user privacy tested offline and with real Firebase users. |
 
 ### E. Backend deployment
 
 | ID | Small task | Depends on | Completion check |
 | --- | --- | --- | --- |
 | B21 | Deploy the existing Flask foundation early using an appropriate production server. | S7, S1 | Complete in S7: existing Flask backend hosted with Gunicorn; health/connectivity checks recorded. Reuse service. |
-| B22 | Configure environment values, credentials, origins/API routing, and required imported data artifacts. | B21; coordinate C20/Y7 | Complete portion in S7: existing subway catalog, live mode, Firebase credentials and frontend/API origins work. Remaining: verify hosted bus-key access and configure new geometry/schedule artifacts as features arrive. Nov 30: Render deploys `main`; schedule build command and `SCHEDULE_DIR` documented in [deployment](deployment.md#b22-schedule-data-on-render), verified locally (all reviewed fields match). Pending: apply the Render settings and redeploy. |
-| B23 | Redeploy incremental features and verify accounts, persistence, transit APIs, and recovery online. | B22, relevant features | Feature owners can test the real hosted system. |
+| B22 | Configure environment values, credentials, origins/API routing, and required imported data artifacts. | B21; coordinate C20/Y7 | Complete portion in S7: existing subway catalog, live mode, Firebase credentials and frontend/API origins work. Remaining: verify hosted bus-key access and configure new geometry/schedule artifacts as features arrive. Nov 30: Render deploys `main`; schedule build command and `SCHEDULE_DIR` documented in [deployment](deployment.md#b22-schedule-data-on-render), verified locally (all reviewed fields match). Pending: apply the Render settings and redeploy. **Complete Nov 30:** Render build command, `SCHEDULE_DIR` and `PAGINATION_SIGNING_KEY` applied and redeployed from main; hosted subway/bus schedules and a subway+bus journey returned 200 (Yuming). |
+| B23 | Redeploy incremental features and verify accounts, persistence, transit APIs, and recovery online. | B22, relevant features | Feature owners can test the real hosted system. **Nov 30 hosted checks passed (Yuming):** schedules (subway, bus), journeys, service status, station equipment, and B4 sign-in/save/reload/sign-out. Note: `/api/alerts` returned 503 at 2:12 AM ET (MTA alerts feed unavailable or stale; by design, not deploy-related). |
 | B24 | Document deployment, configuration, redeployment, and operational limitations. | B23 | Complete portion: initial configuration, redeploy instructions and limitations in deployment.md. Remaining: update for new artifacts/features and verify reproducibility. |
 
 Main areas: Firebase service/configuration, favorites and new personalized routes/services, status/equipment modules, firestore.rules, backend tests and deployment documentation. Coordinate transit_service.py changes with Yuming.

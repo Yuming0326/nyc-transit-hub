@@ -134,6 +134,22 @@ deploy fails and the previous deploy keeps serving; record that under B22.
 The MTA feeds in this snapshot cover service through January 2, 2027 (bus) and
 May 15, 2027 (subway). Requests outside those dates return 503 by design.
 
+## Hosted verification — November 30, 2026
+
+After PR #6 merged, Yuming applied the B22 build command, `SCHEDULE_DIR` and
+`PAGINATION_SIGNING_KEY` on the backend Web Service and redeployed `main`.
+Checks performed by Yuming in the browser, all passed:
+
+- `/api/schedules` for subway station R20 and bus stop MTA_308214 returned departures.
+- `POST /api/journeys` R20 → A32 (subway+bus) returned 200 with a 9.5-minute journey.
+- `/api/service-status?mode=subway&route_id=A` and `/api/stations/R20/equipment` returned data.
+- Website sign-in: closing the popup shows no error; sign-in, save, reload
+  (session restored) and sign-out behave as expected.
+
+At 2:12 AM ET `/api/alerts` returned 503: the MTA subway alerts feed was
+unavailable or older than the freshness limit. This is the intended behavior and
+unrelated to the deploy; recheck before presenting.
+
 ## Local verification
 
 - Offline `npm ci` succeeded in a temporary directory. The production build
