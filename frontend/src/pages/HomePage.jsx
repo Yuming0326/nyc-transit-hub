@@ -93,9 +93,19 @@ export default function HomePage() {
   const status = { live: [t('liveMode'), 'status-live'], demo: [t('demoMode'), 'status-demo'], unknown: [t('modeUnavailable'), 'status-offline'], loading: [t('checkingBackend'), 'status-pending'] }[transitMode];
   const pages = [['dashboard', t('dashboard')], ['explore', t('explore')], ['planner', t('planner')]];
 
-  return <div className="app-shell"><a className="skip-link" href="#main-content">Skip to content</a><header><div><p className="eyebrow">YOUR CITY, CONNECTED</p><h1>{t('appName')}<span className="dot">.</span></h1><p>{t('tagline')}</p></div><div className="header-actions"><label htmlFor="language">{t('language')}</label><select id="language" value={language} onChange={event => setLanguage(event.target.value)}><option value="en">{t('english')}</option><option value="zh">{t('chinese')}</option></select>{user && <NotificationBell user={user} />}{auth && <button disabled={busy || authLoading} onClick={changeAuth}>{authLoading ? t('checkingSignIn') : user ? t('signOut') : t('signIn')}</button>}</div></header>
-    <nav className="main-nav" aria-label="Main navigation">{pages.map(([id, label]) => <button type="button" key={id} aria-current={activePage === id ? 'page' : undefined} onClick={() => setActivePage(id)}>{label}</button>)}</nav>
-    <div className={`notice status-banner ${status[1]}`} role="status"><span className="status-dot" aria-hidden="true" /><strong>{status[0]}</strong></div>
+  const authLabel = authLoading ? t('checkingSignIn') : user ? t('signOut') : t('signIn');
+  return <div className="app-shell"><a className="skip-link" href="#main-content">Skip to content</a>
+    <header className="topbar">
+      <h1 className="brand">{t('appName')}<span className="dot">.</span></h1>
+      <nav className="main-nav" aria-label="Main navigation">{pages.map(([id, label]) => <button type="button" key={id} aria-current={activePage === id ? 'page' : undefined} onClick={() => setActivePage(id)}>{label}</button>)}</nav>
+      <div className="header-actions">
+        <label className="icon-select" title={t('language')}><span aria-hidden="true">🌐</span><span className="visually-hidden">{t('language')}</span><select id="language" value={language} onChange={event => setLanguage(event.target.value)}><option value="en">EN</option><option value="zh">中文</option></select></label>
+        {user && <NotificationBell user={user} />}
+        {auth && <button type="button" className={`icon-button${user ? '' : ' text'}`} aria-label={authLabel} title={authLabel} disabled={busy || authLoading} onClick={changeAuth}>{user ? <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><path d="M16 17l5-5-5-5" /><path d="M21 12H9" /></svg> : <span aria-hidden="true">{authLoading ? '…' : t('signInShort')}</span>}</button>}
+      </div>
+    </header>
+    {/* Live mode is the normal state, so only demo/offline backends get a banner. */}
+    {transitMode !== 'live' && transitMode !== 'loading' && <div className={`notice status-banner ${status[1]}`} role="status"><span className="status-dot" aria-hidden="true" /><strong>{status[0]}</strong></div>}
     {authError && <p className="error global-message" role="alert">{authError}</p>}
     <main id="main-content" className="page-main">
       {activePage === 'dashboard' && <div className="dash">

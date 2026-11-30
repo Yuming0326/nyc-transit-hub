@@ -45,7 +45,7 @@ export default function NotificationBell({ user }) {
   const rows = state.data?.notifications || [];
   const unread = state.data?.unread_count || 0;
   return <div className="bell-wrapper" ref={wrapper}>
-    <button type="button" className="bell-button" aria-expanded={open} aria-haspopup="true" aria-label={`${t('notifications')}${unread ? `, ${unread} ${t('unreadLabel')}` : ''}`} onClick={() => setOpen(value => !value)}>
+    <button type="button" className="icon-button bell-button" aria-expanded={open} aria-haspopup="true" aria-label={`${t('notifications')}${unread ? `, ${unread} ${t('unreadLabel')}` : ''}`} onClick={() => setOpen(value => !value)}>
       <span aria-hidden="true">🔔</span>{unread > 0 && <span className="bell-badge" aria-hidden="true">{unread > 9 ? '9+' : unread}</span>}
     </button>
     {open && <div className="bell-menu" role="dialog" aria-label={t('notifications')}>
