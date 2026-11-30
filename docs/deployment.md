@@ -150,6 +150,38 @@ At 2:12 AM ET `/api/alerts` returned 503: the MTA subway alerts feed was
 unavailable or older than the freshness limit. This is the intended behavior and
 unrelated to the deploy; recheck before presenting.
 
+### Hosted frontend pass — November 30, 2026
+
+After `frontend/demo-finish` merged and the frontend redeployed, Yuming ran the
+hosted checklist in a fresh browser window. Passed: tab names, live (not demo)
+backend, station search with complexes (Fulton St once), arrivals with filters,
+nearby stations, folded alerts/status, line links to Lines & map, map tiles,
+subway and bus route geometry, live bus positions, subway trip plans with
+direction and in-station transfers, sign-in, saving stations and bus routes
+across reload, alert subscriptions and the bell, sign-out, Chinese across tabs
+after reload, phone width and keyboard focus.
+
+Found and fixed on `frontend/demo-fixes` (needs one more frontend redeploy):
+the sign-in button stayed disabled after closing the Google popup, and the
+first subway+bus trip plan could pass the page's 60 s request limit.
+
+## Operational limits
+
+- **Memory on Render Free (512 MB).** The first subway+bus journey request in
+  each hour builds a bus+subway timetable. Measured locally on Nov 30: about
+  20 s and 199 MB peak for one request; two requests building at the same time
+  took 95 s each and peaked at 311 MB; each new hour's timetable adds about
+  45 MB while the previous one stays cached. Together with the app's normal
+  memory this can pass 512 MB, and Render restarts the service (seen on Nov 30
+  after a Staten Island → Penn Station bus trip). Subway-only plans are small.
+  Before presenting, restart or redeploy, then run one bus trip once and wait
+  for it instead of retrying.
+- **Cold start.** Free instances sleep when idle; the first request after a
+  wake-up and the first bus trip plan are slow.
+- **Alerts freshness.** `/api/alerts` returns 503 when the MTA feed is older
+  than `MTA_ALERTS_MAX_AGE_SECONDS` (default 600 s), which happens overnight.
+  Local development uses 3600 s; consider the same on Render.
+
 ## Local verification
 
 - Offline `npm ci` succeeded in a temporary directory. The production build
