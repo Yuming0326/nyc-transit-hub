@@ -74,7 +74,16 @@ export default function TransitMap({ data, mode = 'subway', routeId = '', select
     }
     if (mode === 'bus') for (const item of data?.stops || []) if (hasCoordinates(item)) focus.extend([item.latitude, item.longitude]);
     layers.focus = focus.isValid() ? focus : null;
-    if (layers.focus) map.fitBounds(layers.focus, { padding: [24, 24], maxZoom: 15 });
+    if (!layers.focus) return;
+    // Open one zoom step closer than "fit everything", centered on the middle of the stations,
+    // so long routes (A to Far Rockaway, Staten Island Railway) don't squeeze the busy core. ⤢ shows it all.
+    const stations = [...(data?.stations || []), ...(data?.stops || [])].filter(hasCoordinates)
+      .filter(item => !highlighting || item.routes?.some(route => lineOf(route) === lineOf(routeId)));
+    if (stations.length < 3) { map.fitBounds(layers.focus, { padding: [24, 24], maxZoom: 15 }); return; }
+    const median = values => { const sorted = [...values].sort((x, y) => x - y); return sorted[Math.floor(sorted.length / 2)]; };
+    const center = [median(stations.map(item => item.latitude)), median(stations.map(item => item.longitude))];
+    const zoom = Math.min(15, map.getBoundsZoom(layers.focus, false, L.point(24, 24)) + 1);
+    map.setView(center, zoom);
   }, [data, mode, routeId, highlighting]);
 
   // Stations and stops: small dots with a name on hover; the chosen one is larger with a fixed label.
@@ -89,7 +98,7 @@ export default function TransitMap({ data, mode = 'subway', routeId = '', select
     for (const entity of shown) {
       const isSelected = entity.id === selectedId;
       const marker = L.circleMarker([entity.latitude, entity.longitude], {
-        radius: isSelected ? 8 : highlighting || mode === 'bus' ? 5 : 2.5,
+        radius: isSelected ? 8 : highlighting || mode === 'bus' ? 4 : 2.5,
         color: '#173f31', weight: isSelected ? 3 : highlighting || mode === 'bus' ? 1.5 : 1, fillColor: isSelected ? '#f5cc27' : '#ffffff', fillOpacity: 1,
       });
       marker.bindTooltip(escapeHtml(entity.name), { direction: 'right', offset: [8, 0], permanent: isSelected, className: isSelected ? 'map-tooltip selected' : 'map-tooltip' });
