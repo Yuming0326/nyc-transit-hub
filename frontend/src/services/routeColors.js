@@ -1,3 +1,5 @@
+import { lineLabel } from './lines';
+
 // Official MTA line colors, matching the `.route[data-route=…]` bullets in styles.css.
 const GROUPS = [
   [['A', 'C', 'E', 'SI', 'SIR'], '#0039a6'],
@@ -18,6 +20,9 @@ export function routeColor(routeId, mode = 'subway') {
   if (mode === 'bus') return BUS_COLOR;
   return COLORS.get(String(routeId || '').toUpperCase()) || '#52636d';
 }
+
+// Express variants (FX = diamond F, 6X, 7X) are shown as their plain line, via the shared helper in lines.js.
+export const lineOf = routeId => lineLabel(String(routeId || ''));
 
 // "MTA NYCT_B63" -> "B63"; subway ids are already short.
 export const busShortName = routeId => String(routeId || '').split('_').pop();

@@ -1,12 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import ResourceState from '../components/ResourceState';
 import TransitMap from '../components/TransitMap';
-import { stationLines } from '../components/StationSearch';
+import { stationLines } from '../services/lines';
 import { useSavedItems } from '../hooks/useSavedItems';
 import { rememberTargetName, useTargetLabel } from '../hooks/useTargetLabel';
 import { targetKey } from '../services/targets';
 import { useApiResource } from '../hooks/useApiResource';
-import { BUS_GROUPS, busGroup, busShortName, routeColor } from '../services/routeColors';
+import { BUS_GROUPS, busGroup, busShortName, lineOf, routeColor } from '../services/routeColors';
 import { useI18n } from '../i18n';
 import './explore.css';
 
@@ -49,8 +49,8 @@ function minutesAway(value, now, s) {
 }
 
 export function RouteBullet({ mode, id, label, small }) {
-  const text = mode === 'bus' ? busShortName(label || id) : (label || id);
-  return <span className={`route${small ? ' small' : ''}${mode === 'bus' ? ' bus' : ''}`} data-route={mode === 'bus' ? undefined : id}>{text}</span>;
+  const text = mode === 'bus' ? busShortName(label || id) : lineOf(label || id);
+  return <span className={`route${small ? ' small' : ''}${mode === 'bus' ? ' bus' : ''}`} data-route={mode === 'bus' ? undefined : lineOf(id)}>{text}</span>;
 }
 
 function SavedChip({ item, onOpen }) {
@@ -74,7 +74,7 @@ function RouteAlerts({ resource, mode, s }) {
     {alerts.map((alert, index) => {
       const routeIds = Array.isArray(alert?.route_ids) ? alert.route_ids : [];
       return <details className="alert" key={alert?.id || index} open={index === 0}>
-        <summary><span className="bullets">{routeIds.slice(0, 6).map(route => <RouteBullet key={route} mode={mode} id={route} small />)}</span><strong>{alert?.header || 'Service alert'}</strong></summary>
+        <summary><span className="bullets">{(mode === 'bus' ? routeIds : stationLines(routeIds)).slice(0, 6).map(route => <RouteBullet key={route} mode={mode} id={route} small />)}</span><strong>{alert?.header || 'Service alert'}</strong></summary>
         {alert?.description && <p>{alert.description}</p>}
       </details>;
     })}
@@ -95,7 +95,7 @@ function Arrivals({ resource, mode, routeId, s }) {
   const all = (resource.data?.arrivals || [])
     .filter(item => !(Date.parse(item.arrival_time) < now - 30000))
     .sort((a, b) => (Date.parse(a.arrival_time) || Infinity) - (Date.parse(b.arrival_time) || Infinity));
-  const sameRoute = item => mode === 'bus' ? busShortName(item.route_id) === busShortName(routeId) : item.route_id === routeId;
+  const sameRoute = item => mode === 'bus' ? busShortName(item.route_id) === busShortName(routeId) : lineOf(item.route_id) === lineOf(routeId);
   const canFilter = mode === 'subway' && Boolean(routeId) && all.some(sameRoute) && all.some(item => !sameRoute(item));
   const rows = canFilter && onlyRoute ? all.filter(sameRoute) : all;
   const groups = [];
@@ -149,6 +149,8 @@ export default function ExplorePage({ user }) {
   }, [mode, routeId, reloadVehicles]);
 
   const routeRows = Array.isArray(routes.data?.routes) ? routes.data.routes : [];
+  // FX, 6X and 7X ride the same tracks as F, 6 and 7, so the picker shows one bullet per line.
+  const subwayLines = mode === 'subway' ? routeRows.filter(route => lineOf(route.id) === route.id || !routeRows.some(other => other.id === lineOf(route.id))) : [];
   const busMatches = useMemo(() => {
     if (mode !== 'bus') return [];
     const q = query.trim().toLowerCase();
@@ -212,7 +214,7 @@ export default function ExplorePage({ user }) {
         {!routeId && mode === 'subway' && <>
           <h2>{s.pickLine}</h2>
           <ResourceState {...routes} onRetry={routes.reload} empty={Boolean(routes.data) && !routeRows.length} emptyMessage={t('noRoutes')}>
-            <div className="line-grid">{routeRows.map(route => <button type="button" key={route.id} className="line-button" onClick={() => chooseRoute(route.id)} aria-label={`${route.short_name || route.id} ${route.name || ''}`} title={route.name}><RouteBullet mode="subway" id={route.id} label={route.short_name || route.id} /></button>)}</div>
+            <div className="line-grid">{subwayLines.map(route => <button type="button" key={route.id} className="line-button" onClick={() => chooseRoute(route.id)} aria-label={`${route.short_name || route.id} ${route.name || ''}`} title={route.name}><RouteBullet mode="subway" id={route.id} label={route.short_name || route.id} /></button>)}</div>
           </ResourceState>
         </>}
 
@@ -249,7 +251,7 @@ export default function ExplorePage({ user }) {
             <ul className="row-list stop-list" style={{ '--line-color': routeColor(routeId, mode) }}>
               {visibleStops.map(entity => <li key={entity.id} className="row-item"><button type="button" className="row-main" aria-pressed={selected?.id === entity.id} onClick={() => setSelected(entity)}>
                 <span className="row-text"><strong>{entity.name}</strong></span>
-                {mode === 'subway' && Array.isArray(entity.routes) && <span className="bullets" aria-hidden="true">{stationLines(entity.routes).filter(route => route !== routeId).slice(0, 6).map(route => <span key={route} className="route small" data-route={route}>{route}</span>)}</span>}
+                {mode === 'subway' && Array.isArray(entity.routes) && <span className="bullets" aria-hidden="true">{stationLines(entity.routes).filter(route => route !== lineOf(routeId)).slice(0, 6).map(route => <span key={route} className="route small" data-route={route}>{route}</span>)}</span>}
               </button></li>)}
             </ul>
             {stopQuery.trim() && !stopMatches.length && <p className="muted">{s.noStopMatch}</p>}

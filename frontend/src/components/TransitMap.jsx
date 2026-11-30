@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { routeColor } from '../services/routeColors';
+import { lineOf, routeColor } from '../services/routeColors';
 
 // Light street basemap (CARTO Positron, built on OpenStreetMap). Colored lines stand out on it.
 const TILE_URL = 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png';
@@ -51,10 +51,12 @@ export default function TransitMap({ data, mode = 'subway', routeId = '', select
     layers.lines.clearLayers();
     const focus = L.latLngBounds([]);
     const features = data?.geometry?.features || [];
-    const ordered = highlighting ? [...features.filter(f => f?.properties?.route_id !== routeId), ...features.filter(f => f?.properties?.route_id === routeId)] : features;
+    // F and FX (6 and 6X, 7 and 7X) count as one line.
+    const onRoute = feature => lineOf(feature?.properties?.route_id) === lineOf(routeId);
+    const ordered = highlighting ? [...features.filter(f => !onRoute(f)), ...features.filter(onRoute)] : features;
     for (const feature of ordered) {
       const route = feature?.properties?.route_id || '';
-      const active = !highlighting || route === routeId;
+      const active = !highlighting || lineOf(route) === lineOf(routeId);
       for (const line of featureLines(feature)) {
         const latlngs = line.filter(validPoint).map(([lng, lat]) => [lat, lng]);
         if (latlngs.length < 2) continue;
@@ -73,7 +75,7 @@ export default function TransitMap({ data, mode = 'subway', routeId = '', select
     if (!layers) return;
     layers.points.clearLayers();
     const entities = [...(data?.stations || []), ...(data?.stops || [])].filter(hasCoordinates);
-    const shown = highlighting ? entities.filter(item => item.routes?.includes(routeId)) : entities;
+    const shown = highlighting ? entities.filter(item => item.routes?.some(route => lineOf(route) === lineOf(routeId))) : entities;
     for (const entity of shown) {
       const isSelected = entity.id === selectedId;
       const marker = L.circleMarker([entity.latitude, entity.longitude], {
