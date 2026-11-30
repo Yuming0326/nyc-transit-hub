@@ -46,3 +46,9 @@
 .notification-row.unread strong{font-weight:800}.notification-body{font-size:14px;line-height:1.5;color:#33454f}
 .star-button.bell{font-size:20px}
 .main-nav button[aria-current=page]:hover:not(:disabled),.chip[aria-pressed=true]:hover:not(:disabled),.segmented button[aria-pressed=true]:hover:not(:disabled){background:#0f2e23;color:#fff}
+.station-status h2{margin-bottom:6px}.bullets.start{justify-content:flex-start;flex:0 0 auto;max-width:50%}.station-status .info-row{align-items:center}.station-status .state-dot{margin-top:0}
+.equipment-details{border-top:1px solid #edf1f3;margin-top:6px;padding-top:10px}.equipment-details summary{cursor:pointer;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.equipment-details[open] summary{margin-bottom:6px}
+.header-buttons{display:flex;flex-direction:column;align-items:flex-end;gap:8px}.toggle-error{font-size:13px;margin:0;max-width:220px;text-align:right}
+.bell-wrapper{position:relative}.bell-button{position:relative;font-size:18px;padding:8px 12px;line-height:1}.bell-badge{position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:#c0392b;color:#fff;font-size:11px;font-weight:800;display:grid;place-items:center}
+.bell-menu{position:absolute;right:0;top:calc(100% + 8px);z-index:30;width:min(380px,calc(100vw - 32px));max-height:70vh;overflow:auto;background:#fff;border:1px solid #dfe5e8;border-radius:14px;box-shadow:0 12px 32px rgba(20,43,34,.18);padding:16px 18px}.bell-menu h2{font-size:16px;margin:0}
+@media(max-width:800px){.header-buttons{flex-direction:row;align-items:center}.bell-menu{position:fixed;left:16px;right:16px;top:80px;width:auto}}

@@ -5,8 +5,8 @@ import NearbyStations from '../components/NearbyStations';
 import StationPage from './StationPage';
 import ExplorePage from './ExplorePage';
 import PlannerPage from './PlannerPage';
-import ServicesPage from './ServicesPage';
-import NotificationsPage from './NotificationsPage';
+import SubscribeToggle from '../components/SubscribeToggle';
+import NotificationBell from '../components/NotificationBell';
 import { api } from '../services/api';
 import { auth, logIn, logOut } from '../services/firebase';
 import { useI18n } from '../i18n';
@@ -91,10 +91,10 @@ export default function HomePage() {
     finally { setBusy(false); }
   }
   const status = { live: [t('liveMode'), 'status-live'], demo: [t('demoMode'), 'status-demo'], unknown: [t('modeUnavailable'), 'status-offline'], loading: [t('checkingBackend'), 'status-pending'] }[transitMode];
-  const pages = [['dashboard', t('dashboard')], ['explore', t('explore')], ['planner', t('planner')], ['services', t('services')], ['notifications', t('notifications')]];
+  const pages = [['dashboard', t('dashboard')], ['explore', t('explore')], ['planner', t('planner')]];
 
-  return <div className="app-shell"><a className="skip-link" href="#main-content">Skip to content</a><header><div><p className="eyebrow">YOUR CITY, CONNECTED</p><h1>{t('appName')}<span className="dot">.</span></h1><p>{t('tagline')}</p></div><div className="header-actions"><label htmlFor="language">{t('language')}</label><select id="language" value={language} onChange={event => setLanguage(event.target.value)}><option value="en">{t('english')}</option><option value="zh">{t('chinese')}</option></select>{auth && <button disabled={busy || authLoading} onClick={changeAuth}>{authLoading ? t('checkingSignIn') : user ? t('signOut') : t('signIn')}</button>}</div></header>
-    <nav className="main-nav" aria-label="Main navigation">{pages.map(([id, label]) => <button type="button" key={id} aria-current={activePage === id ? 'page' : undefined} onClick={() => setActivePage(id)}>{label}{id === 'notifications' && <span className="nav-dot" aria-hidden="true" />}</button>)}</nav>
+  return <div className="app-shell"><a className="skip-link" href="#main-content">Skip to content</a><header><div><p className="eyebrow">YOUR CITY, CONNECTED</p><h1>{t('appName')}<span className="dot">.</span></h1><p>{t('tagline')}</p></div><div className="header-actions"><label htmlFor="language">{t('language')}</label><select id="language" value={language} onChange={event => setLanguage(event.target.value)}><option value="en">{t('english')}</option><option value="zh">{t('chinese')}</option></select>{user && <NotificationBell user={user} />}{auth && <button disabled={busy || authLoading} onClick={changeAuth}>{authLoading ? t('checkingSignIn') : user ? t('signOut') : t('signIn')}</button>}</div></header>
+    <nav className="main-nav" aria-label="Main navigation">{pages.map(([id, label]) => <button type="button" key={id} aria-current={activePage === id ? 'page' : undefined} onClick={() => setActivePage(id)}>{label}</button>)}</nav>
     <div className={`notice status-banner ${status[1]}`} role="status"><span className="status-dot" aria-hidden="true" /><strong>{status[0]}</strong></div>
     {authError && <p className="error global-message" role="alert">{authError}</p>}
     <main id="main-content" className="page-main">
@@ -122,12 +122,12 @@ export default function HomePage() {
           {stationsLoading ? <section className="panel"><p role="status">{t('loading')}</p></section> : stationsError ? null : station ? <>
             <section className="panel station-header">
               <div><p className="eyebrow">{t('subwayStation')}</p><h2 id="station-title" className="station-title" tabIndex={-1}>{station.name}</h2><div className="bullets" aria-label={`Lines ${stationLines(station.routes).join(', ')}`}>{stationLines(station.routes).map(route => <span key={route} className="route" data-route={route} aria-hidden="true">{route}</span>)}</div></div>
-              {auth && <button type="button" className={`star-button large${saved ? ' is-saved' : ''}`} aria-pressed={saved} aria-label={saved ? t('removeSavedStation') : t('saveStation')} title={!user ? t('signInToSaveStations') : undefined} aria-busy={busy} disabled={authLoading || (Boolean(user) && (favoritesLoading || Boolean(favoritesError)))} onClick={() => (user ? toggleFavorite(station.id) : changeAuth())}><span aria-hidden="true">{saved ? '★' : '☆'}</span><span className="star-label">{busy ? t('updating') : saved ? t('saved') : t('save')}</span></button>}
+              <div className="header-buttons">{auth && <button type="button" className={`star-button large${saved ? ' is-saved' : ''}`} aria-pressed={saved} aria-label={saved ? t('removeSavedStation') : t('saveStation')} title={!user ? t('signInToSaveStations') : undefined} aria-busy={busy} disabled={authLoading || (Boolean(user) && (favoritesLoading || Boolean(favoritesError)))} onClick={() => (user ? toggleFavorite(station.id) : changeAuth())}><span aria-hidden="true">{saved ? '★' : '☆'}</span><span className="star-label">{busy ? t('updating') : saved ? t('saved') : t('save')}</span></button>}{user && <SubscribeToggle user={user} station={station} />}</div>
             </section>
             <StationPage key={station.id} station={station} />
           </> : <p>No stations are available.</p>}
         </div>
       </div>}
-      {activePage === 'explore' && <ExplorePage user={user} />}{activePage === 'planner' && <PlannerPage />}{activePage === 'services' && <ServicesPage station={station} />}{activePage === 'notifications' && <NotificationsPage user={user} station={station} />}
+      {activePage === 'explore' && <ExplorePage user={user} />}{activePage === 'planner' && <PlannerPage />}
     </main><footer>NYC Transit Hub · Student project · {t('originalMta')}</footer></div>;
 }
