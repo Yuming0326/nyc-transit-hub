@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import StationSearch from '../components/StationSearch';
+import NearbyStations from '../components/NearbyStations';
 import StationPage from './StationPage';
 import ExplorePage from './ExplorePage';
 import PlannerPage from './PlannerPage';
@@ -65,14 +66,20 @@ export default function HomePage() {
 
   const station = stations.find(item => item.id === selected);
   const saved = favorites.some(item => item.station_id === selected);
-  async function toggleFavorite() {
-    if (!user || !station || favoritesLoading || favoritesError) return;
-    const stationId = station.id; const owner = user.uid;
+  async function toggleFavorite(stationId = selected) {
+    if (!user || !stationId || favoritesLoading || favoritesError || busy) return;
+    const isSaved = favorites.some(item => item.station_id === stationId);
+    const owner = user.uid;
     setBusy(true); setFavoritesError('');
     try {
-      await api(saved ? `/favorites/${encodeURIComponent(stationId)}` : '/favorites', saved ? { method: 'DELETE', signal: AbortSignal.timeout(45000) } : { method: 'POST', body: JSON.stringify({ station_id: stationId }), signal: AbortSignal.timeout(45000) });
-      if (auth.currentUser?.uid === owner) setFavorites(previous => saved ? previous.filter(item => item.station_id !== stationId) : [...previous, { station_id: stationId }]);
+      await api(isSaved ? `/favorites/${encodeURIComponent(stationId)}` : '/favorites', isSaved ? { method: 'DELETE', signal: AbortSignal.timeout(45000) } : { method: 'POST', body: JSON.stringify({ station_id: stationId }), signal: AbortSignal.timeout(45000) });
+      if (auth.currentUser?.uid === owner) setFavorites(previous => isSaved ? previous.filter(item => item.station_id !== stationId) : [...previous, { station_id: stationId }]);
     } catch (error) { if (auth.currentUser?.uid === owner) setFavoritesError(error.message); } finally { setBusy(false); }
+  }
+  function pickStation(stationId) {
+    setSelected(stationId); setQuery('');
+    // The clicked result disappears with the cleared search, so move focus to the station heading.
+    setTimeout(() => globalThis.document?.getElementById('station-title')?.focus(), 0);
   }
   async function changeAuth() {
     setBusy(true); setAuthError('');
@@ -80,7 +87,6 @@ export default function HomePage() {
     catch (error) { setAuthError(error.code === 'auth/popup-closed-by-user' ? 'Sign-in was canceled.' : error.message); }
     finally { setBusy(false); }
   }
-  const filtered = stations.filter(item => `${item.name} ${item.routes.join(' ')}`.toLowerCase().includes(query.trim().toLowerCase()));
   const status = { live: [t('liveMode'), 'status-live'], demo: [t('demoMode'), 'status-demo'], unknown: [t('modeUnavailable'), 'status-offline'], loading: [t('checkingBackend'), 'status-pending'] }[transitMode];
   const pages = [['dashboard', t('dashboard')], ['explore', t('explore')], ['planner', t('planner')], ['services', t('services')], ['notifications', t('notifications')]];
 
@@ -88,9 +94,37 @@ export default function HomePage() {
     <nav className="main-nav" aria-label="Main navigation">{pages.map(([id, label]) => <button type="button" key={id} aria-current={activePage === id ? 'page' : undefined} onClick={() => setActivePage(id)}>{label}{id === 'notifications' && <span className="nav-dot" aria-hidden="true" />}</button>)}</nav>
     <div className={`notice status-banner ${status[1]}`} role="status"><span className="status-dot" aria-hidden="true" /><strong>{status[0]}</strong></div>
     {authError && <p className="error global-message" role="alert">{authError}</p>}
-    <main id="main-content" className={activePage === 'dashboard' ? '' : 'page-main'}>
-      {activePage === 'dashboard' && <><aside><section className="panel"><h2>{language === 'zh' ? '收藏的车站' : 'Saved stations'}</h2>{!auth ? <p>Firebase configuration is required for accounts.</p> : authLoading ? <p role="status">{t('loading')}</p> : !user ? <p>{language === 'zh' ? '登录后即可收藏车站。' : 'Sign in to save stations.'}</p> : <>{station && <><p>{language === 'zh' ? '当前车站' : 'Selected station'}: <strong>{station.name}</strong></p><button type="button" disabled={busy || favoritesLoading || Boolean(favoritesError) || !station} onClick={toggleFavorite}>{busy ? 'Updating…' : saved ? (language === 'zh' ? '取消收藏' : 'Remove current station') : (language === 'zh' ? '收藏当前车站' : 'Save current station')}</button></>}{favoritesLoading && <p role="status">{t('loading')}</p>}{favoritesError && <><p className="error" role="alert">{favoritesError}</p><button type="button" onClick={() => setFavoritesRequest(value => value + 1)}>{language === 'zh' ? '重试收藏车站' : 'Retry saved stations'}</button></>}{favorites.map(item => <button type="button" className="favorite" key={item.station_id} aria-pressed={selected === item.station_id} onClick={() => setSelected(item.station_id)} disabled={!stations.some(value => value.id === item.station_id)}>{stations.find(value => value.id === item.station_id)?.name || item.station_id}</button>)}{!favoritesLoading && !favoritesError && !favorites.length && <p>{language === 'zh' ? '还没有收藏车站。' : 'No saved stations yet.'}</p>}</>}</section>
-        {stationsLoading ? <section className="panel"><p role="status">{t('loading')}</p></section> : stationsError ? <section className="panel"><p className="error" role="alert">{stationsError}</p><button type="button" onClick={() => setStationRequest(value => value + 1)}>{t('retry')}</button></section> : <StationSearch query={query} onChange={setQuery} stations={filtered} selected={selected} onSelect={setSelected} />}</aside>{!stationsLoading && !stationsError && station ? <StationPage key={station.id} station={station} /> : !stationsLoading && !stationsError ? <p>No stations are available.</p> : null}</>}
+    <main id="main-content" className="page-main">
+      {activePage === 'dashboard' && <div className="dash">
+        <aside className="dash-side">
+          <StationSearch query={query} onChange={setQuery} stations={stations} selected={selected} onSelect={pickStation} loading={stationsLoading} error={stationsError} onRetry={() => setStationRequest(value => value + 1)} />
+          <NearbyStations stations={stations} selected={selected} onSelect={pickStation} />
+          <section className="panel list-panel" aria-labelledby="saved-stations-heading"><h2 id="saved-stations-heading">{t('savedStations')}</h2>
+            {!auth ? <p className="muted">{t('accountsUnavailable')}</p> : authLoading ? <p role="status">{t('loading')}</p> : !user ? <p className="muted">{t('signInToSaveStations')}</p> : <>
+              {favoritesLoading && <p role="status">{t('loading')}</p>}
+              {favoritesError && <div className="state-message"><p className="error" role="alert">{favoritesError}</p><button type="button" onClick={() => setFavoritesRequest(value => value + 1)}>{t('retrySavedStations')}</button></div>}
+              {favorites.length > 0 && <ul className="row-list">{favorites.map(item => {
+                const saved = stations.find(value => value.id === item.station_id);
+                const name = saved?.name || item.station_id;
+                return <li key={item.station_id} className="row-item">
+                  <button type="button" className="row-main" aria-pressed={selected === item.station_id} disabled={!saved} onClick={() => pickStation(item.station_id)}><span className="row-text"><strong>{name}</strong></span><span className="bullets" aria-hidden="true">{(saved?.routes || []).map(route => <span key={route} className="route small" data-route={route}>{route}</span>)}</span></button>
+                  <button type="button" className="star-button is-saved" aria-pressed="true" aria-label={`${t('removeSaved')}: ${name}`} disabled={busy || favoritesLoading} onClick={() => toggleFavorite(item.station_id)}><span aria-hidden="true">★</span></button>
+                </li>;
+              })}</ul>}
+              {!favoritesLoading && !favoritesError && !favorites.length && <p className="muted">{t('noSavedStations')}</p>}
+            </>}
+          </section>
+        </aside>
+        <div className="dash-main">
+          {stationsLoading ? <section className="panel"><p role="status">{t('loading')}</p></section> : stationsError ? null : station ? <>
+            <section className="panel station-header">
+              <div><p className="eyebrow">{t('subwayStation')}</p><h2 id="station-title" className="station-title" tabIndex={-1}>{station.name}</h2><div className="bullets" aria-label={`Lines ${station.routes.join(', ')}`}>{station.routes.map(route => <span key={route} className="route" data-route={route} aria-hidden="true">{route}</span>)}</div></div>
+              {auth && <button type="button" className={`star-button large${saved ? ' is-saved' : ''}`} aria-pressed={saved} aria-label={saved ? t('removeSavedStation') : t('saveStation')} title={!user ? t('signInToSaveStations') : undefined} aria-busy={busy} disabled={authLoading || (Boolean(user) && (favoritesLoading || Boolean(favoritesError)))} onClick={() => (user ? toggleFavorite(station.id) : changeAuth())}><span aria-hidden="true">{saved ? '★' : '☆'}</span><span className="star-label">{busy ? t('updating') : saved ? t('saved') : t('save')}</span></button>}
+            </section>
+            <StationPage key={station.id} station={station} />
+          </> : <p>No stations are available.</p>}
+        </div>
+      </div>}
       {activePage === 'explore' && <ExplorePage user={user} />}{activePage === 'planner' && <PlannerPage />}{activePage === 'services' && <ServicesPage station={station} />}{activePage === 'notifications' && <NotificationsPage user={user} station={station} />}
     </main><footer>NYC Transit Hub · Student project · {t('originalMta')}</footer></div>;
 }

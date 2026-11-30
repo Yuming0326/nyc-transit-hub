@@ -71,3 +71,14 @@ test('successful empty refresh clears populated results and recovers from errors
     page.response.kind = 'empty'; await page.refresh(); assertEmpty(page);
   } finally { page.dispose(); }
 });
+
+test('arrival board shows only the next 10 trains, soonest first, with line filters', () => {
+  const arrivals = Array.from({ length: 15 }, (_, index) => ({ id: `t${index}`, route_id: index % 2 ? 'Q' : 'R', destination: `Dest ${14 - index}`, direction: index % 3 ? 'Uptown' : 'Downtown', arrival_time: new Date(Date.UTC(2099, 0, 1, 0, 14 - index)).toISOString() }));
+  const html = renderToStaticMarkup(React.createElement(ArrivalBoard, { data: { source: 'mta', arrivals }, error: '', loading: false }));
+  assert.equal((html.match(/class="arrival"/g) || []).length, 10);
+  assert.match(html, /Showing the next 10 of 15 predicted trains/);
+  assert.ok(html.indexOf('Dest 0') < html.indexOf('Dest 9'), 'sorted by arrival time');
+  assert.doesNotMatch(html, /Dest 10|Dest 14/);
+  assert.match(html, /aria-label="Filter by line"/);
+  assert.match(html, /aria-label="Filter by direction"/);
+});
