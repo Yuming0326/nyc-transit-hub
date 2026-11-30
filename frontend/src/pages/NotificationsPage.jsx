@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../services/api';
 import ResourceState from '../components/ResourceState';
 import { useI18n } from '../i18n';
+import { stationLines } from '../components/StationSearch';
 import { targetDigest as targetId } from '../services/targets';
 
 export default function NotificationsPage({ user, station }) {
@@ -55,9 +56,20 @@ export default function NotificationsPage({ user, station }) {
       setState(previous => ({ ...previous, data: { ...previous.data, notifications: previous.data.notifications.map(item => item.id === notification.id ? { ...item, read } : item), unread_count: previous.data.unread_count + (read ? -1 : 1) } }));
     } catch (error) { setState(previous => ({ ...previous, error: error.message })); }
   }
-  if (!user) return <section className="panel"><h2>{t('notifications')}</h2><p>{t('signInNotifications')}</p></section>;
+  if (!user) return <div className="dash"><div className="dash-main"><section className="panel"><h2>{t('notifications')}</h2><p className="muted">{t('signInNotifications')}</p></section></div></div>;
   const rows = state.data?.notifications || [];
-  return <div className="feature-grid"><section className="panel"><h2>{t('subscriptions')}</h2>{station ? <><p>{t('selectedStation')}: <strong>{station.name}</strong></p><button type="button" className={subscription.enabled ? '' : 'primary'} onClick={toggleSubscription} disabled={subscription.loading}>{subscription.loading ? 'Updating…' : subscription.enabled ? t('disableAlerts') : t('enableAlerts')}</button>{subscription.error && <p role="alert" className="error">{subscription.error}</p>}</> : <p>Select a station on the dashboard to subscribe.</p>}<p className="muted">Subscriptions are separate from saved items. Notices refresh only while this panel is open.</p></section>
-    <section className="panel"><div className="panel-heading"><h2>{t('notifications')} <span className="count-badge" aria-label={`${state.data?.unread_count || 0} unread`}>{state.data?.unread_count || 0}</span></h2><button type="button" onClick={evaluate} disabled={state.loading}>{t('retry')}</button></div><ResourceState {...state} onRetry={evaluate} empty={Boolean(state.data) && !rows.length} emptyMessage={t('noNotifications')}>{rows.map(item => <article className={item.read ? 'notification' : 'notification unread'} key={item.id}><div><strong>{item.title}</strong><p>{item.body}</p><small>{new Date(item.created_at).toLocaleString()}</small></div><button type="button" onClick={() => setRead(item, !item.read)}>{item.read ? 'Mark unread' : 'Mark read'}</button></article>)}</ResourceState></section>
-  </div>;
+  const unread = state.data?.unread_count || 0;
+  return <div className="dash"><div className="dash-side">
+    <section className="panel station-header compact-header"><div><p className="eyebrow">{t('subscriptions')}</p>{station ? <><h2 className="station-title">{station.name}</h2><div className="bullets" aria-hidden="true">{stationLines(station.routes).map(route => <span key={route} className="route" data-route={route}>{route}</span>)}</div></> : <p>{t('pickStationToSubscribe')}</p>}</div>
+      {station && <button type="button" className={`star-button large bell${subscription.enabled ? ' is-saved' : ''}`} aria-pressed={subscription.enabled} aria-label={subscription.enabled ? t('disableAlerts') : t('enableAlerts')} onClick={toggleSubscription} disabled={subscription.loading}><span aria-hidden="true">{subscription.enabled ? '🔔' : '🔕'}</span><span className="star-label">{subscription.loading ? t('updating') : subscription.enabled ? t('alertsOn') : t('alertsOff')}</span></button>}
+    </section>
+    {subscription.error && <p role="alert" className="error">{subscription.error}</p>}
+    <section className="panel list-panel"><p className="muted">{t('subscriptionNote')}</p></section>
+  </div><div className="dash-main">
+    <section className="panel"><div className="panel-heading"><h2>{t('notifications')} <span className="count-badge" aria-label={`${unread} unread`}>{unread}</span></h2><button type="button" className="refresh-button" onClick={evaluate} disabled={state.loading}>{t('refresh')}</button></div>
+      <ResourceState {...state} onRetry={evaluate} empty={Boolean(state.data) && !rows.length} emptyMessage={t('noNotifications')}>
+        <ul className="row-list">{rows.map(item => <li className={`row-item info-row notification-row${item.read ? '' : ' unread'}`} key={item.id}><span className={`state-dot state-${item.read ? 'unknown' : 'new'}`} aria-label={item.read ? undefined : t('unreadLabel')} /><div className="row-text grow"><strong>{item.title}</strong><span className="notification-body">{item.body}</span><small>{new Date(item.created_at).toLocaleString()}</small></div><button type="button" className="link-button" onClick={() => setRead(item, !item.read)}>{item.read ? t('markUnread') : t('markRead')}</button></li>)}</ul>
+      </ResourceState>
+    </section>
+  </div></div>;
 }

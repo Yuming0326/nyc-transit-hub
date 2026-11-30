@@ -3,6 +3,9 @@ import { api } from '../services/api';
 import ResourceState from '../components/ResourceState';
 import { rememberTargetName, useTargetLabel } from '../hooks/useTargetLabel';
 import { useI18n } from '../i18n';
+import { stationLines } from '../components/StationSearch';
+
+const Bullets = ({ routes }) => <span className="bullets" aria-hidden="true">{stationLines(routes).map(route => <span key={route} className="route small" data-route={route}>{route}</span>)}</span>;
 
 function localInputValue(date = new Date()) {
   const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
@@ -42,9 +45,9 @@ function SubwayPicker({ id, onPick }) {
   const [query, setQuery] = useState('');
   const search = useSearch(`/stations?search=${encodeURIComponent(query.trim())}`, 'stations');
   return <>
-    <input id={id} value={query} onChange={event => setQuery(event.target.value)} placeholder={t('searchStationsHint')} autoComplete="off" />
+    <div className="search-box"><span aria-hidden="true">⌕</span><input id={id} type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder={t('searchStationsHint')} autoComplete="off" /></div>
     <SearchStatus state={search} />
-    <div className="choice-list compact">{search.rows.slice(0, 8).map(station => <button type="button" key={station.id} onClick={() => onPick({ type: 'station', mode: 'subway', id: station.id, name: station.name })}>{station.name}<span>{station.routes?.join(' · ')}</span></button>)}</div>
+    {query.trim() && <ul className="row-list picker-results">{search.rows.slice(0, 8).map(station => <li key={station.id} className="row-item"><button type="button" className="row-main" onClick={() => onPick({ type: 'station', mode: 'subway', id: station.id, name: station.name })}><span className="row-text"><strong>{station.name}</strong></span><Bullets routes={station.routes} /></button></li>)}</ul>}
   </>;
 }
 
@@ -56,27 +59,31 @@ function BusPicker({ id, onPick }) {
   const routes = useSearch(routeQuery.trim() ? `/bus/routes?search=${encodeURIComponent(routeQuery.trim())}` : null, 'routes', !route);
   const stops = useSearch(route ? `/bus/stops?route_id=${encodeURIComponent(route.id)}${stopQuery.trim() ? `&search=${encodeURIComponent(stopQuery.trim())}` : ''}` : null, 'stops', Boolean(route));
   if (!route) return <>
-    <input id={id} value={routeQuery} onChange={event => setRouteQuery(event.target.value)} placeholder={t('busRouteHint')} autoComplete="off" />
+    <div className="search-box"><span aria-hidden="true">⌕</span><input id={id} type="search" value={routeQuery} onChange={event => setRouteQuery(event.target.value)} placeholder={t('busRouteHint')} autoComplete="off" /></div>
     <SearchStatus state={routes} />
     {routeQuery.trim() && !routes.loading && !routes.error && !routes.rows.length && <p className="muted">{t('noRoutes')}</p>}
-    <div className="choice-list compact">{routes.rows.slice(0, 8).map(row => <button type="button" key={row.id} onClick={() => { setRoute(row); setStopQuery(''); }}><strong>{row.short_name || row.id}</strong><span>{row.name}</span></button>)}</div>
+    <ul className="row-list picker-results">{routes.rows.slice(0, 8).map(row => <li key={row.id} className="row-item"><button type="button" className="row-main" onClick={() => { setRoute(row); setStopQuery(''); }}><span className="route small bus">{row.short_name || row.id}</span><span className="row-text grow"><strong>{row.name}</strong></span></button></li>)}</ul>
   </>;
   return <>
-    <p className="selection-chip">{t('busRoute')}: <strong>{route.short_name || route.id}</strong> <button type="button" aria-label={t('changeRoute')} onClick={() => setRoute(null)}>×</button></p>
-    <input id={id} value={stopQuery} onChange={event => setStopQuery(event.target.value)} placeholder={t('busStopHint')} autoComplete="off" aria-label={t('busStopHint')} />
+    <p className="selection-chip"><span><small>{t('busRoute')}</small><strong><span className="route small bus">{route.short_name || route.id}</span> {route.name}</strong></span> <button type="button" aria-label={t('changeRoute')} onClick={() => setRoute(null)}>×</button></p>
+    <div className="search-box"><span aria-hidden="true">⌕</span><input id={id} type="search" value={stopQuery} onChange={event => setStopQuery(event.target.value)} placeholder={t('busStopHint')} autoComplete="off" aria-label={t('busStopHint')} /></div>
     <SearchStatus state={stops} />
     {!stops.loading && !stops.error && !stops.rows.length && <p className="muted">{t('noStops')}</p>}
-    <div className="choice-list compact">{stops.rows.slice(0, 12).map(stop => <button type="button" key={stop.id} onClick={() => onPick({ type: 'stop', mode: 'bus', id: stop.id, name: stop.name })}>{stop.name}<span>{stop.id}</span></button>)}</div>
+    <ul className="row-list picker-results">{stops.rows.slice(0, 12).map(stop => <li key={stop.id} className="row-item"><button type="button" className="row-main" onClick={() => onPick({ type: 'stop', mode: 'bus', id: stop.id, name: stop.name })}><span className="row-text"><strong>{stop.name}</strong><small>{stop.id}</small></span></button></li>)}</ul>
   </>;
 }
 
 function TargetPicker({ id, label, value, onChange }) {
   const { t } = useI18n();
   const [kind, setKind] = useState('subway');
-  function pick(target) { rememberTargetName(target, target.name); onChange(target); }
+  function pick(target) {
+    rememberTargetName(target, target.name); onChange(target);
+    // The result list disappears once picked, so keep keyboard focus on this field's clear button.
+    setTimeout(() => document.getElementById(`${id}-clear`)?.focus(), 0);
+  }
   return <fieldset className="target-picker"><legend>{label}</legend>
-    {value ? <p className="selection-chip"><span><small>{t(value.mode === 'bus' ? 'busStop' : 'subwayStation')}</small><strong>{value.name}</strong></span> <button type="button" aria-label={`${t('clear')} ${label}`} onClick={() => onChange(null)}>×</button></p> : <>
-      <div className="segmented small" role="group" aria-label={`${label}: ${t('transitMode')}`}>{['subway', 'bus'].map(mode => <button type="button" key={mode} aria-pressed={kind === mode} onClick={() => setKind(mode)}>{t(mode === 'bus' ? 'busStop' : 'subwayStation')}</button>)}</div>
+    {value ? <p className="selection-chip"><span><small>{t(value.mode === 'bus' ? 'busStop' : 'subwayStation')}</small><strong>{value.name}</strong></span> <button type="button" id={`${id}-clear`} aria-label={`${t('clear')} ${label}`} onClick={() => onChange(null)}>×</button></p> : <>
+      <div className="chips" role="group" aria-label={`${label}: ${t('transitMode')}`}>{['subway', 'bus'].map(mode => <button type="button" className="chip" key={mode} aria-pressed={kind === mode} onClick={() => setKind(mode)}>{t(mode === 'bus' ? 'busStop' : 'subwayStation')}</button>)}</div>
       <label htmlFor={id} className="visually-hidden">{label}</label>
       {kind === 'subway' ? <SubwayPicker id={id} onPick={pick} /> : <BusPicker id={id} onPick={pick} />}
     </>}
@@ -91,7 +98,7 @@ function Place({ target }) {
 function Leg({ leg }) {
   const { t } = useI18n();
   const walk = leg.mode === 'walk';
-  const badge = walk ? <span className="route walk" aria-hidden="true">🚶</span> : <span className={`route${leg.mode === 'bus' ? ' bus' : ''}`}>{leg.route_id}</span>;
+  const badge = walk ? <span className="route walk" aria-hidden="true">🚶</span> : <span className={`route${leg.mode === 'bus' ? ' bus' : ''}`} data-route={leg.mode === 'bus' ? undefined : leg.route_id}>{leg.route_id}</span>;
   return <li>{badge}<div>
     <strong>{walk ? <>{t('walkTo')} <Place target={leg.to} /></> : <>{t(leg.mode === 'bus' ? 'takeBus' : 'takeSubway')} {leg.route_id}</>}</strong>
     <small>{walk ? `${minutes(leg.duration_seconds)} min` : <>{clock(leg.departure_time)} <Place target={leg.from} /> → {clock(leg.arrival_time)} <Place target={leg.to} />{Array.isArray(leg.stop_ids) && leg.stop_ids.length > 1 ? ` · ${leg.stop_ids.length - 1} ${t('stops')}` : ''}</>}</small>
@@ -121,7 +128,7 @@ export default function PlannerPage() {
     } catch (error) { setState({ data: null, loading: false, error: error.name === 'TimeoutError' ? t('timedOut') : error.message }); }
   }
   const journeys = state.data?.journeys || [];
-  return <div className="feature-grid"><form className="panel" onSubmit={plan} noValidate><h2>{t('planJourney')}</h2><p className="muted">{t('plannerNote')}</p>
+  return <div className="dash"><div className="dash-side"><form className="panel list-panel planner-form" onSubmit={plan} noValidate><h2>{t('planJourney')}</h2><p className="muted">{t('plannerNote')}</p>
     <TargetPicker id="origin" label={t('origin')} value={origin} onChange={setOrigin} />
     <button type="button" className="swap-button" onClick={() => { setOrigin(destination); setDestination(origin); }} disabled={!origin && !destination}><span aria-hidden="true">⇅</span> {t('swap')}</button>
     <TargetPicker id="destination" label={t('destination')} value={destination} onChange={setDestination} />
@@ -131,12 +138,12 @@ export default function PlannerPage() {
     </fieldset>
     <label htmlFor="departure">{t('departure')}</label><input id="departure" type="datetime-local" value={departure} onChange={event => setDeparture(event.target.value)} required />
     <button className="primary" aria-disabled={state.loading} type="submit">{state.loading ? t('planning') : t('findJourneys')}</button>
-  </form><section className="panel" aria-live="polite" aria-busy={state.loading}><h2>{t('journeyOptions')}</h2><ResourceState {...state} empty={Boolean(state.data) && !journeys.length} emptyMessage={state.data?.no_path_reason === 'no_service_in_window' ? t('noServiceInWindow') : state.data?.no_path_reason ? `${t('noJourney')} (${state.data.no_path_reason.replaceAll('_', ' ')})` : t('noJourney')}>
+  </form></div><div className="dash-main"><section className="panel" aria-live="polite" aria-busy={state.loading}><h2>{t('journeyOptions')}</h2><ResourceState {...state} empty={Boolean(state.data) && !journeys.length} emptyMessage={state.data?.no_path_reason === 'no_service_in_window' ? t('noServiceInWindow') : state.data?.no_path_reason ? `${t('noJourney')} (${state.data.no_path_reason.replaceAll('_', ' ')})` : t('noJourney')}>
     {!state.data && !state.loading && !state.error && <p>{t('plannerEmpty')}</p>}
     {journeys.map((journey, index) => <article className="journey" key={journey.id}><h3>{t('option')} {index + 1}</h3>
       <p className="journey-summary"><strong>{clock(journey.departure_time)} – {clock(journey.arrival_time)}</strong> · {minutes(journey.duration_seconds)} min · {journey.transfers} {t(journey.transfers === 1 ? 'transfer' : 'transfers')}</p>
       {journey.legs.length ? <ol>{journey.legs.map((leg, legIndex) => <Leg key={`${journey.id}-${legIndex}`} leg={leg} />)}</ol> : <p>{t('sameStop')}</p>}
     </article>)}
     {state.data && <p className="muted">{t('scheduleBasis')}{state.data.updated_at ? ` · ${t('updated')} ${new Date(state.data.updated_at).toLocaleString()}` : ''}</p>}
-  </ResourceState></section></div>;
+  </ResourceState></section></div></div>;
 }
