@@ -117,12 +117,14 @@ function StationAccess({ target, role }) {
   const items = data?.equipment || [];
   const outages = items.filter(item => item.status === 'reported_outage');
   const kind = item => (item.type === 'elevator' ? t('elevator') : t('escalator'));
-  const working = ['elevator', 'escalator'].filter(type => items.some(item => item.type === type && item.status === 'operational'));
-  let summary;
+  // The MTA feed only reports outages, so equipment that is not listed as out is shown as "no reported outages".
+  const counts = ['elevator', 'escalator'].map(type => [type, items.filter(item => item.type === type).length]).filter(([, n]) => n)
+    .map(([type, n]) => `${n} ${t(n === 1 ? `${type}Unit` : `${type}Units`)}`).join(', ');
+  let summary = null;
   let dot = 'state-unknown';
-  if (working.length) { dot = 'state-ok'; summary = working.map(type => `${t(type)} ${t('working')}`).join(' · '); }
-  else if (data && !items.length && data.coverage === 'complete') summary = t('noElevatorsHere');
-  else if (!outages.length) summary = t('noElevatorInfo');
+  if (!data) summary = t('noElevatorInfo');
+  else if (!items.length) summary = t('noElevatorsHere');
+  else if (!outages.length) { dot = 'state-ok'; summary = `${t('noReportedOutages')} · ${counts}`; }
   if (outages.length) dot = 'state-bad';
   return <div className="leg-access">
     <span className={`state-dot ${dot}`} aria-hidden="true" />
@@ -184,6 +186,6 @@ export default function PlannerPage() {
       <p className="journey-summary"><strong>{clock(journey.departure_time)} – {clock(journey.arrival_time)}</strong> · {minutes(journey.duration_seconds)} min · {journey.transfers} {t(journey.transfers === 1 ? 'transfer' : 'transfers')}</p>
       {journey.legs.length ? <ol>{journey.legs.map((leg, legIndex) => <Leg key={`${journey.id}-${legIndex}`} leg={leg} />)}</ol> : <p>{t('sameStop')}</p>}
     </article>)}
-    {state.data && <p className="muted">{t('scheduleBasis')}{state.data.updated_at ? ` · ${t('updated')} ${new Date(state.data.updated_at).toLocaleString()}` : ''}</p>}
+    {state.data && <p className="muted">{t('scheduleBasis')}{state.data.updated_at ? ` · ${t('scheduleLoaded')} ${new Date(state.data.updated_at).toLocaleDateString()}` : ''}</p>}
   </ResourceState></section></div></div>;
 }
