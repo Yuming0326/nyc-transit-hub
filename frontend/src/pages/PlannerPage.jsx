@@ -102,54 +102,50 @@ function loadEquipment(id) {
   return equipmentCache.get(id);
 }
 
-function StationAccess({ target, role }) {
-  const { t } = useI18n();
-  const [data, setData] = useState(undefined);
+function useOutages(target) {
+  const [items, setItems] = useState([]);
   const id = target?.mode === 'subway' && target?.type === 'station' ? target.id : null;
   useEffect(() => {
-    if (!id) return undefined;
+    if (!id) { setItems([]); return undefined; }
     let active = true;
-    setData(undefined);
-    loadEquipment(id).then(result => { if (active) setData(result); });
+    loadEquipment(id).then(result => { if (active) setItems((result?.equipment || []).filter(item => item.status === 'reported_outage')); });
     return () => { active = false; };
   }, [id]);
-  if (!id || data === undefined) return null;
-  const items = data?.equipment || [];
-  const out = item => item.status === 'reported_outage';
-  const elevators = items.filter(item => item.type === 'elevator');
-  const escalators = items.filter(item => item.type === 'escalator');
-  const brokenEscalators = escalators.filter(out);
-  const returnText = item => (item.return_to_service_at ? ` · ${t('estimatedReturn')} ${new Date(item.return_to_service_at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : '');
-  const row = (key, dot, content) => <li key={key}><span className={`state-dot ${dot}`} aria-hidden="true" /><span>{content}</span></li>;
-  const rows = [];
-  // The MTA feed only reports outages; equipment not listed as out is shown as "no reported outage".
-  if (!data) rows.push(row('none', 'state-unknown', t('noElevatorInfo')));
-  else if (!items.length) rows.push(row('none', 'state-unknown', t('noElevatorsHere')));
-  else {
-    if (!elevators.length) rows.push(row('no-elevator', 'state-unknown', t('noElevatorStepFree')));
-    else if (elevators.every(out)) rows.push(row('all-out', 'state-bad', <strong className="access-outage">{t('noWorkingElevator')}</strong>));
-    for (const item of elevators) rows.push(row(item.id, out(item) ? 'state-bad' : 'state-ok', out(item)
-      ? <span className="access-outage"><strong>{t('elevator')} {t('outOfService')}</strong> · {item.description}{returnText(item)}</span>
-      : <><strong>{t('elevator')}</strong> · {item.description}</>));
-    for (const item of brokenEscalators) rows.push(row(item.id, 'state-bad', <span className="access-outage"><strong>{t('escalator')} {t('outOfService')}</strong> · {item.description}{returnText(item)}</span>));
-    const fine = escalators.length - brokenEscalators.length;
-    if (fine) rows.push(row('escalators', 'state-ok', `${fine} ${t(fine === 1 ? 'escalatorUnit' : 'escalatorUnits')} · ${t('noReportedOutages').toLowerCase()}`));
-  }
-  return <div className="leg-access">
-    <span className="muted">♿ {t(role)} <Place target={target} /></span>
-    <ul>{rows}</ul>
-  </div>;
+  return items;
 }
 
-function Leg({ leg }) {
+// Elevator/escalator outages at the boarding and exit stations, folded by default. Nothing is shown when there are none.
+function LegAccess({ leg }) {
+  const { t } = useI18n();
+  const boarding = useOutages(leg.from);
+  const exit = useOutages(leg.to);
+  const total = boarding.length + exit.length;
+  if (!total) return null;
+  const elevatorsOut = [...boarding, ...exit].filter(item => item.type === 'elevator').length;
+  const label = elevatorsOut ? `${elevatorsOut} ${t(elevatorsOut === 1 ? 'elevatorUnit' : 'elevatorUnits')}` : `${total} ${t(total === 1 ? 'escalatorUnit' : 'escalatorUnits')}`;
+  const group = (items, role, target) => items.length > 0 && <li><span className="muted">{t(role)} <Place target={target} /></span>
+    {items.map(item => <div key={item.id} className="access-outage"><strong>{item.type === 'elevator' ? t('elevator') : t('escalator')} {t('outOfService')}</strong> · {item.description}{item.return_to_service_at ? ` · ${t('estimatedReturn')} ${new Date(item.return_to_service_at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : ''}</div>)}</li>;
+  return <details className="leg-access">
+    <summary><span className="state-dot state-bad" aria-hidden="true" />♿ {label} {t('outOfService')}{elevatorsOut && total > elevatorsOut ? ` · +${total - elevatorsOut} ${t(total - elevatorsOut === 1 ? 'escalatorUnit' : 'escalatorUnits')}` : ''}</summary>
+    <ul>{group(boarding, 'boardAt', leg.from)}{group(exit, 'exitAt', leg.to)}</ul>
+  </details>;
+}
+
+function Leg({ leg, next }) {
   const { t } = useI18n();
   const walk = leg.mode === 'walk';
   const count = Array.isArray(leg.stop_ids) ? leg.stop_ids.length - 1 : 0;
-  const badge = walk ? <span className="route walk" aria-hidden="true">🚶</span> : <span className={`route${leg.mode === 'bus' ? ' bus' : ''}`} data-route={leg.mode === 'bus' ? undefined : lineLabel(leg.route_id)}>{leg.mode === 'bus' ? leg.route_id : lineLabel(leg.route_id)}</span>;
-  return <li>{badge}<div>
-    <strong>{walk ? <>{t('walkTo')} <Place target={leg.to} /></> : <>{t(leg.mode === 'bus' ? 'takeBus' : 'takeSubway')} {leg.mode === 'bus' ? leg.route_id : lineLabel(leg.route_id)}</>}</strong>
-    <small>{walk ? `${minutes(leg.duration_seconds)} min` : <>{clock(leg.departure_time)} <Place target={leg.from} /> → {clock(leg.arrival_time)} <Place target={leg.to} />{count > 0 ? ` · ${count} ${t(count === 1 ? 'stop' : 'stops')}` : ''}</>}</small>
-    {leg.mode === 'subway' && <><StationAccess target={leg.from} role="boardAt" /><StationAccess target={leg.to} role="exitAt" /></>}
+  const name = item => (item.mode === 'bus' ? item.route_id : lineLabel(item.route_id));
+  const bullet = (item, small) => <span className={`route${item.mode === 'bus' ? ' bus' : ''}${small ? ' small' : ''}`} data-route={item.mode === 'bus' ? undefined : lineLabel(item.route_id)}>{name(item)}</span>;
+  const badge = walk ? <span className="route walk" aria-hidden="true">🚶</span> : bullet(leg);
+  return <li>{badge}<div className="grow">
+    <strong>{walk ? <>{t('walkTo')} <Place target={leg.to} /></> : <>{t(leg.mode === 'bus' ? 'takeBus' : 'takeSubway')} {name(leg)}</>}</strong>
+    <small>{walk ? `${minutes(leg.duration_seconds)} min` : <>{clock(leg.departure_time)} <Place target={leg.from} /> → {clock(leg.arrival_time)}{count > 0 ? ` · ${count} ${t(count === 1 ? 'stop' : 'stops')}` : ''}</>}</small>
+    {!walk && <div className={`get-off${next ? ' is-transfer' : ''}`}>
+      <span>{t('getOffAt')} <strong><Place target={leg.to} /></strong></span>
+      {next && <span className="transfer-to">{next.mode === 'walk' ? <>{t('thenWalkTo')} <strong><Place target={next.to} /></strong></> : <>{t('transferTo')} {bullet(next, true)}</>}</span>}
+    </div>}
+    {leg.mode === 'subway' && <LegAccess leg={leg} />}
   </div></li>;
 }
 
@@ -190,7 +186,7 @@ export default function PlannerPage() {
     {!state.data && !state.loading && !state.error && <p>{t('plannerEmpty')}</p>}
     {journeys.map((journey, index) => <article className="journey" key={journey.id}><h3>{t('option')} {index + 1}</h3>
       <p className="journey-summary"><strong>{clock(journey.departure_time)} – {clock(journey.arrival_time)}</strong> · {minutes(journey.duration_seconds)} min · {journey.transfers} {t(journey.transfers === 1 ? 'transfer' : 'transfers')}</p>
-      {journey.legs.length ? <ol>{journey.legs.map((leg, legIndex) => <Leg key={`${journey.id}-${legIndex}`} leg={leg} />)}</ol> : <p>{t('sameStop')}</p>}
+      {journey.legs.length ? <ol>{journey.legs.map((leg, legIndex) => <Leg key={`${journey.id}-${legIndex}`} leg={leg} next={journey.legs[legIndex + 1] || null} />)}</ol> : <p>{t('sameStop')}</p>}
     </article>)}
     {state.data && <p className="muted">{t('scheduleBasis')}{state.data.updated_at ? ` · ${t('scheduleLoaded')} ${new Date(state.data.updated_at).toLocaleDateString()}` : ''}</p>}
   </ResourceState></section></div></div>;
