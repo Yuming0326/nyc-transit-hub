@@ -76,7 +76,7 @@ function RouteAlerts({ resource, mode, s }) {
     <h3><span aria-hidden="true">⚠</span> {s.alerts(alerts.length)}</h3>
     {alerts.map((alert, index) => {
       const routeIds = Array.isArray(alert?.route_ids) ? alert.route_ids : [];
-      return <details className="alert" key={alert?.id || index} open={index === 0}>
+      return <details className="alert" key={alert?.id || index}>
         <summary><span className="bullets">{(mode === 'bus' ? routeIds : stationLines(routeIds)).slice(0, 6).map(route => <RouteBullet key={route} mode={mode} id={route} small />)}</span><strong>{alert?.header || 'Service alert'}</strong></summary>
         {alert?.description && <p>{alert.description}</p>}
       </details>;
@@ -146,7 +146,7 @@ function useArrivals(paths) {
   return { ...state, reload: load };
 }
 
-export default function ExplorePage({ user, openTarget, stationPanel }) {
+export default function ExplorePage({ user, openTarget, onOpenLine, onOpenStation }) {
   const { t, language } = useI18n();
   const s = STRINGS[language] || STRINGS.en;
   const saved = useSavedItems(user);
@@ -165,18 +165,18 @@ export default function ExplorePage({ user, openTarget, stationPanel }) {
   const map = useApiResource(mapPath, { enabled: Boolean(mapPath) });
   const vehicles = useApiResource(mode === 'bus' && routeId ? `/bus/vehicles?route_id=${encodeURIComponent(routeId)}` : null, { enabled: mode === 'bus' && Boolean(routeId) });
   const alerts = useApiResource(routeId ? `/transit/alerts?mode=${mode}&route_id=${encodeURIComponent(routeId)}` : null, { enabled: Boolean(routeId) });
-  // Subway stations use the dashboard's shared station view (stationPanel), which loads its own arrivals.
-  const sharedStation = mode === 'subway' && Boolean(selected) && Boolean(stationPanel);
-  const arrivalPaths = !selected || sharedStation ? [] : mode === 'bus'
-    ? [`/bus/stops/${encodeURIComponent(selected.id)}/arrivals${routeId ? `?route_id=${encodeURIComponent(routeId)}` : ''}`]
-    : (selected.memberIds?.length ? selected.memberIds : [selected.id]).map(id => `/stations/${encodeURIComponent(id)}/arrivals`);
-  const arrivals = useArrivals(arrivalPaths);
   // One station per complex on the map and in stop lists, like the dashboard.
   const mergedStations = useMemo(() => (mode === 'subway' && Array.isArray(map.data?.stations)
     ? mergeComplexes(map.data.stations.filter(item => item?.id).map(item => ({ ...item, routes: Array.isArray(item.routes) ? item.routes : [] })))
     : null), [mode, map.data]);
   const complexOf = useMemo(() => new Map((mergedStations || []).flatMap(station => (station.memberIds || [station.id]).map(id => [id, station]))), [mergedStations]);
   const mapData = useMemo(() => (mergedStations ? { ...map.data, stations: mergedStations } : map.data), [map.data, mergedStations]);
+  // A station opened from the dashboard arrives as just an id; fill in its name, lines and platforms.
+  const station = selected && mode === 'subway' ? { ...selected, ...(complexOf.get(selected.id) || {}) } : selected;
+  const arrivalPaths = !station ? [] : mode === 'bus'
+    ? [`/bus/stops/${encodeURIComponent(station.id)}/arrivals${routeId ? `?route_id=${encodeURIComponent(routeId)}` : ''}`]
+    : (station.memberIds?.length ? station.memberIds : [station.id]).map(id => `/stations/${encodeURIComponent(id)}/arrivals`);
+  const arrivals = useArrivals(arrivalPaths);
 
   const { reload: reloadVehicles } = vehicles;
   useEffect(() => {
@@ -222,7 +222,7 @@ export default function ExplorePage({ user, openTarget, stationPanel }) {
   useEffect(() => {
     if (!openTarget) return;
     setMode(openTarget.mode); setRouteId(openTarget.routeId || ''); setQuery(''); setBusFilter(''); setStopQuery('');
-    setSelected(openTarget.stationId ? { id: primaryId(openTarget.stationId) } : null);
+    setSelected(openTarget.station || (openTarget.stationId ? { id: primaryId(openTarget.stationId) } : null));
   }, [openTarget]);
   function chooseRoute(id) { setRouteId(id); setSelected(null); setStopQuery(''); }
   function openSaved(target, data) {
@@ -254,7 +254,7 @@ export default function ExplorePage({ user, openTarget, stationPanel }) {
       <span aria-hidden="true">{isSaved ? '★' : '☆'}</span>{large && <span className="star-label">{busy ? t('updating') : isSaved ? t('saved') : t('save')}</span>}
     </button>;
   }
-  const selectedLines = mode === 'subway' && Array.isArray(selected?.routes) ? stationLines(selected.routes) : [];
+  const selectedLines = mode === 'subway' && Array.isArray(station?.routes) ? stationLines(station.routes) : [];
 
   return <div className="dash explore">
     <div className="dash-side explore-side">
@@ -339,11 +339,16 @@ export default function ExplorePage({ user, openTarget, stationPanel }) {
         {map.data && <p className="muted map-note">{s.mapHint}{mode === 'bus' && routeId ? ` · ${vehicles.error ? s.vehiclesUnavailable : vehicles.data ? s.vehicles(vehicleRows.length) : ''}` : ''}</p>}
       </section>
 
-      {sharedStation && <div className="station-stack shared-station">{stationPanel(selected.id, () => setSelected(null))}</div>}
-      {selected && !sharedStation && <section className="panel arrivals-panel" aria-live="polite">
+      {station && <section className="panel arrivals-panel" aria-live="polite">
         <div className="panel-heading">
-          <div><h2>{selected.name}</h2>{selectedLines.length > 0 && <span className="bullets station-lines">{selectedLines.map(route => <span key={route} className="route small" data-route={route}>{route}</span>)}</span>}</div>
-          <div className="heading-actions">{saveControl(stopTarget, selected.name)}<button type="button" className="icon-button" aria-label={s.close} onClick={() => setSelected(null)}><span aria-hidden="true">✕</span></button></div>
+          <div><h2>{station.name || station.id}</h2>
+            {/* Each line bullet opens that line here; the dashboard link opens the full station view (☆, 🔔, status). */}
+            {selectedLines.length > 0 && <span className="bullets station-lines">{selectedLines.map(route => onOpenLine
+              ? <button type="button" key={route} className="route-link" title={t('openLineInExplore')} aria-label={`${t('openLineInExplore')}: ${route}`} onClick={() => onOpenLine(route, station.id)}><span className="route small" data-route={route} aria-hidden="true">{route}</span></button>
+              : <span key={route} className="route small" data-route={route}>{route}</span>)}</span>}
+            {mode === 'subway' && onOpenStation && <button type="button" className="link-button open-dashboard" onClick={() => onOpenStation(station.id)}>{t('openOnDashboard')} →</button>}
+          </div>
+          <div className="heading-actions">{saveControl(stopTarget, station.name)}<button type="button" className="icon-button" aria-label={s.close} onClick={() => setSelected(null)}><span aria-hidden="true">✕</span></button></div>
         </div>
         <Arrivals key={selected.id} resource={arrivals} mode={mode} routeId={routeId} s={s} />
         <p className="muted source-line">{s.refreshesEvery}</p>

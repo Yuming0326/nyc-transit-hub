@@ -89,7 +89,8 @@ export default function HomePage() {
   // Explore and the dashboard share one station view; line bullets open that line on Explore.
   const [exploreTarget, setExploreTarget] = useState(null);
   function openLine(routeId, stationId) {
-    setExploreTarget({ mode: 'subway', routeId, stationId: stationId ? primaryId(stationId) : null, at: Date.now() });
+    const station = stationId ? stations.find(item => item.id === primaryId(stationId)) : null;
+    setExploreTarget({ mode: 'subway', routeId, stationId: stationId ? primaryId(stationId) : null, station, at: Date.now() });
     setActivePage('explore');
   }
   function openOnDashboard(stationId) {
@@ -108,10 +109,6 @@ export default function HomePage() {
       </section>
       <StationPage key={value.id} station={value} />
     </>;
-  }
-  function explorePanel(stationId, onClose) {
-    const value = stations.find(item => item.id === primaryId(stationId));
-    return value ? renderStationPanel(value, { inExplore: true, onClose }) : null;
   }
   function pickStation(stationId) {
     setSelected(primaryId(stationId)); setQuery('');
@@ -168,6 +165,6 @@ export default function HomePage() {
           </> : <p>No stations are available.</p>}
         </div>
       </div>}
-      {activePage === 'explore' && <ExplorePage user={user} openTarget={exploreTarget} stationPanel={explorePanel} />}{activePage === 'planner' && <PlannerPage />}
+      {activePage === 'explore' && <ExplorePage user={user} openTarget={exploreTarget} onOpenLine={openLine} onOpenStation={openOnDashboard} />}{activePage === 'planner' && <PlannerPage />}
     </main></div>;
 }
