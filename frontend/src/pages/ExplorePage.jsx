@@ -7,6 +7,7 @@ import { rememberTargetName, useTargetLabel } from '../hooks/useTargetLabel';
 import { targetKey } from '../services/targets';
 import { api } from '../services/api';
 import { mergeComplexes, primaryId } from '../services/complexes';
+import { loadPatterns, partTimeStops } from '../services/directions';
 import { auth, logIn } from '../services/firebase';
 import { useApiResource } from '../hooks/useApiResource';
 import { BUS_GROUPS, busGroup, busShortName, lineOf, routeColor } from '../services/routeColors';
@@ -21,6 +22,7 @@ const STRINGS = {
     stops: 'Stops', stations: 'Stations', filterStops: 'Filter stops', showAll: total => `Show all ${total}`, showFewer: 'Show fewer', noStopMatch: 'No stops match.',
     alerts: count => `${count} service alert${count === 1 ? '' : 's'}`, noAlerts: 'No active alerts on this route', alertsUnavailable: 'Alerts are unavailable right now. Check mta.info before you travel.', checkingAlerts: 'Checking alerts…',
     nextDepartures: 'Next departures', now: 'Now', min: 'min', refreshesEvery: 'Refreshes every 30 s', updated: 'Updated', otherLines: 'Show all lines here', thisLine: 'Only this line', noArrivals: 'No upcoming arrivals reported.', directionUnknown: 'Other direction',
+    noRouteHere: route => `No ${route} trains are due here right now.`, partTimeNote: route => `Not every ${route} train stops here. Some only run express past it, so it may be served only at certain times (for example late nights).`, otherLinesHere: 'Other lines here', partTime: 'Part-time',
     mapHint: 'Scroll or use + and − to zoom, drag to move. Tap a station for arrivals.', busMapHint: 'Pick a bus route to see it on the map.', vehicles: count => `${count} bus${count === 1 ? '' : 'es'} on the road`, vehiclesUnavailable: 'Live bus positions unavailable', zoomIn: 'Zoom in', zoomOut: 'Zoom out', resetView: 'Fit route', bus: 'Bus',
     saved: 'Saved', savedStops: 'Saved stops', savedLines: 'Saved lines', noSavedLines: 'Tap ☆ Save on a line to keep it here.', signIn: 'Sign in', signInToSaveLines: 'to save lines here.', signInToSave: 'Sign in to save routes and stops.', close: 'Close',
   },
@@ -30,6 +32,7 @@ const STRINGS = {
     stops: '站点', stations: '车站', filterStops: '筛选站点', showAll: total => `显示全部 ${total} 个`, showFewer: '收起', noStopMatch: '没有匹配的站点。',
     alerts: count => `${count} 条服务提醒`, noAlerts: '这条线路目前没有服务提醒', alertsUnavailable: '暂时无法获取服务提醒，出行前请查看 mta.info。', checkingAlerts: '正在检查提醒…',
     nextDepartures: '即将到站', now: '即将', min: '分钟', refreshesEvery: '每 30 秒刷新', updated: '更新于', otherLines: '显示本站所有线路', thisLine: '只看这条线路', noArrivals: '暂无到站信息。', directionUnknown: '其他方向',
+    noRouteHere: route => `目前没有即将到站的 ${route} 列车。`, partTimeNote: route => `并非每班 ${route} 列车都停靠本站，部分列车快车通过，可能只在特定时段停靠（例如深夜）。`, otherLinesHere: '本站其他线路', partTime: '部分时段',
     mapHint: '滚动或使用 + / − 缩放，拖动以移动。点击车站查看到站。', busMapHint: '选择一条公交线路后在地图上显示。', vehicles: count => `${count} 辆公交运行中`, vehiclesUnavailable: '暂无实时车辆位置', zoomIn: '放大', zoomOut: '缩小', resetView: '适应线路', bus: '公交',
     saved: '收藏', savedStops: '收藏的站点', savedLines: '收藏的线路', noSavedLines: '在线路页点击 ☆ 收藏，它会出现在这里。', signIn: '登录', signInToSaveLines: '后可在这里收藏线路。', signInToSave: '登录后可收藏线路和站点。', close: '关闭',
   },
@@ -84,7 +87,7 @@ function RouteAlerts({ resource, mode, s }) {
   </section>;
 }
 
-function Arrivals({ resource, mode, routeId, s }) {
+function Arrivals({ resource, mode, routeId, partTime = false, s }) {
   const [onlyRoute, setOnlyRoute] = useState(true);
   const [now, setNow] = useState(() => Date.now());
   const { reload } = resource;
@@ -100,6 +103,8 @@ function Arrivals({ resource, mode, routeId, s }) {
     .sort((a, b) => (Date.parse(a.arrival_time) || Infinity) - (Date.parse(b.arrival_time) || Infinity));
   const sameRoute = item => mode === 'bus' ? busShortName(item.route_id) === busShortName(routeId) : lineOf(item.route_id) === lineOf(routeId);
   const canFilter = mode === 'subway' && Boolean(routeId) && all.some(sameRoute) && all.some(item => !sameRoute(item));
+  // The chosen line has nothing due here (often a part-time stop): say so, then offer the other lines.
+  const noneOnRoute = mode === 'subway' && Boolean(routeId) && !all.some(sameRoute);
   const rows = canFilter && onlyRoute ? all.filter(sameRoute) : all;
   const groups = [];
   for (const item of rows) {
@@ -108,7 +113,13 @@ function Arrivals({ resource, mode, routeId, s }) {
     if (!group) { group = { key, items: [] }; groups.push(group); }
     if (group.items.length < 4) group.items.push(item);
   }
-  return <ResourceState {...resource} onRetry={reload} empty={Boolean(resource.data) && !rows.length} emptyMessage={s.noArrivals}>
+  const notice = noneOnRoute && Boolean(resource.data) && <div className="route-missing">
+    <p><RouteBullet mode={mode} id={routeId} small /> <strong>{s.noRouteHere(lineOf(routeId))}</strong></p>
+    {partTime && <p className="muted">{s.partTimeNote(lineOf(routeId))}</p>}
+    {rows.length > 0 && <h3 className="other-lines-heading">{s.otherLinesHere}</h3>}
+  </div>;
+  return <ResourceState {...resource} onRetry={reload} empty={Boolean(resource.data) && !rows.length && !notice} emptyMessage={s.noArrivals}>
+    {notice}
     {canFilter && <div className="chips"><button type="button" className="chip" aria-pressed={onlyRoute} onClick={() => setOnlyRoute(true)}><RouteBullet mode={mode} id={routeId} small />&nbsp;{s.thisLine}</button><button type="button" className="chip" aria-pressed={!onlyRoute} onClick={() => setOnlyRoute(false)}>{s.otherLines}</button></div>}
     {groups.map(group => <div className="direction-group" key={group.key}>
       <h3>{group.key}</h3>
@@ -206,6 +217,14 @@ export default function ExplorePage({ user, openTarget, onOpenLine, onOpenStatio
     : entities.map(item => complexOf.get(item.id) || item).filter((item, index, rows) => rows.findIndex(other => primaryId(other.id) === primaryId(item.id)) === index);
   const stopMatches = stopQuery.trim() ? entityRows.filter(item => item.name.toLowerCase().includes(stopQuery.trim().toLowerCase())) : entityRows;
   const visibleStops = stopMatches;
+  // Stations only some trips of this line stop at, from the MTA trip patterns.
+  const [patterns, setPatterns] = useState(null);
+  useEffect(() => { if (mode === 'subway' && routeId && !patterns) loadPatterns().then(setPatterns); }, [mode, routeId, patterns]);
+  const partTime = useMemo(() => mode === 'subway' && routeId && patterns ? partTimeStops(patterns, routeId) : new Set(), [mode, routeId, patterns]);
+  const isPartTime = entity => {
+    const ids = entity?.memberIds?.length ? entity.memberIds : [entity?.id];
+    return ids.some(id => partTime.has(id)) && !ids.some(id => !partTime.has(id) && (patterns?.[routeId] || []).some(([, seq]) => seq.split(' ').includes(id)));
+  };
   // The station list scrolls; keep the chosen station (e.g. picked on the map) in view.
   const stopListRef = useRef(null);
   useEffect(() => {
@@ -319,8 +338,8 @@ export default function ExplorePage({ user, openTarget, onOpenLine, onOpenStatio
             <div className="stops-heading"><h3>{mode === 'bus' ? s.stops : s.stations} <span className="muted">· {entityRows.length}</span></h3></div>
             {entityRows.length > STOP_LIMIT && <div className="search-box small-search"><span aria-hidden="true">⌕</span><label htmlFor="stop-filter" className="visually-hidden">{s.filterStops}</label><input id="stop-filter" type="search" autoComplete="off" value={stopQuery} onChange={event => setStopQuery(event.target.value)} placeholder={s.filterStops} /></div>}
             <ul ref={stopListRef} className="row-list stop-list" style={{ '--line-color': routeColor(routeId, mode) }}>
-              {visibleStops.map(entity => <li key={entity.id} className="row-item"><button type="button" className="row-main" aria-pressed={selected?.id === entity.id} onClick={() => setSelected(entity)}>
-                <span className="row-text"><strong>{entity.name}</strong></span>
+              {visibleStops.map(entity => <li key={entity.id} className={isPartTime(entity) ? 'row-item part-time' : 'row-item'}><button type="button" className="row-main" aria-pressed={selected?.id === entity.id} onClick={() => setSelected(entity)}>
+                <span className="row-text"><strong>{entity.name}</strong>{isPartTime(entity) && <small className="part-time-tag">{s.partTime}</small>}</span>
                 {mode === 'subway' && Array.isArray(entity.routes) && <span className="bullets" aria-hidden="true">{stationLines(entity.routes).filter(route => route !== lineOf(routeId)).slice(0, 6).map(route => <span key={route} className="route small" data-route={route}>{route}</span>)}</span>}
               </button></li>)}
             </ul>
@@ -350,7 +369,7 @@ export default function ExplorePage({ user, openTarget, onOpenLine, onOpenStatio
           </div>
           <div className="heading-actions">{saveControl(stopTarget, station.name)}<button type="button" className="icon-button" aria-label={s.close} onClick={() => setSelected(null)}><span aria-hidden="true">✕</span></button></div>
         </div>
-        <Arrivals key={selected.id} resource={arrivals} mode={mode} routeId={routeId} s={s} />
+        <Arrivals key={selected.id} resource={arrivals} mode={mode} routeId={routeId} partTime={mode === 'subway' && isPartTime(station)} s={s} />
         <p className="muted source-line">{s.refreshesEvery}</p>
       </section>}
     </div>

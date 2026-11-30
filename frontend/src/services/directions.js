@@ -26,3 +26,19 @@ export function legHeadsigns(all, leg) {
   }
   return found;
 }
+
+// Stops that only some trips of a route make (e.g. the Q on Broadway, local only late nights).
+// A stop is part-time when another pattern of the same route runs past it without stopping:
+// that pattern serves a stop before it and a stop after it. Short-turn trips don't count.
+export function partTimeStops(all, routeId) {
+  const sequences = (all?.[routeId] || []).map(([, ids]) => ids.split(' '));
+  const partTime = new Set();
+  for (const sequence of sequences) {
+    sequence.forEach((stop, index) => {
+      if (partTime.has(stop)) return;
+      const before = new Set(sequence.slice(0, index)), after = new Set(sequence.slice(index + 1));
+      if (sequences.some(other => !other.includes(stop) && other.some(id => before.has(id)) && other.some(id => after.has(id)))) partTime.add(stop);
+    });
+  }
+  return partTime;
+}
