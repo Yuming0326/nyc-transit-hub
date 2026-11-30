@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useApiResource } from '../hooks/useApiResource';
 import ResourceState from '../components/ResourceState';
 import { useI18n } from '../i18n';
-import { stationLines } from '../components/StationSearch';
+import { lineLabel, stationLines } from '../services/lines';
 
 export default function ServicesPage({ station }) {
   const { t } = useI18n();
@@ -12,8 +12,15 @@ export default function ServicesPage({ station }) {
   const statuses = status.data?.statuses || [];
   const items = equipment.data?.equipment || [];
   const order = { disruption: 0, unknown: 1, normal: 2 };
-  const sorted = [...statuses].sort((a, b) => (order[a.status] ?? 1) - (order[b.status] ?? 1) || String(a.route_id).localeCompare(String(b.route_id), undefined, { numeric: true }));
-  const disrupted = statuses.filter(item => item.status === 'disruption').length;
+  // F and FX (6/6X, 7/7X) share one row; the worse status wins.
+  const merged = Object.values(statuses.reduce((rows, item) => {
+    const id = mode === 'bus' ? item.route_id : lineLabel(item.route_id);
+    const current = rows[id];
+    if (!current || (order[item.status] ?? 1) < (order[current.status] ?? 1)) rows[id] = { ...item, route_id: id };
+    return rows;
+  }, {}));
+  const sorted = [...merged].sort((a, b) => (order[a.status] ?? 1) - (order[b.status] ?? 1) || String(a.route_id).localeCompare(String(b.route_id), undefined, { numeric: true }));
+  const disrupted = merged.filter(item => item.status === 'disruption').length;
   const statusText = item => item.status === 'normal' ? t('goodService') : item.status === 'disruption' ? t('disruption') : t('unknown');
   return <div className="dash"><div className="dash-side">
     <section className="panel station-header compact-header"><div><p className="eyebrow">{t('selectedStation')}</p><h2 className="station-title">{station ? station.name : t('noStationSelected')}</h2>{station && <div className="bullets" aria-hidden="true">{stationLines(station.routes).map(route => <span key={route} className="route" data-route={route}>{route}</span>)}</div>}</div></section>

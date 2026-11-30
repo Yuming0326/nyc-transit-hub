@@ -82,3 +82,12 @@ test('arrival board shows only the next 10 trains, soonest first, with line filt
   assert.match(html, /aria-label="Filter by line"/);
   assert.match(html, /aria-label="Filter by direction"/);
 });
+
+test('express variants like FX are shown and filtered as the regular line', () => {
+  const arrivals = [{ id: 'a', route_id: 'F', destination: 'Coney Island', direction: 'Downtown', arrival_time: '2099-01-01T00:01:00Z' }, { id: 'b', route_id: 'FX', destination: 'Coney Island', direction: 'Downtown', arrival_time: '2099-01-01T00:02:00Z' }, { id: 'c', route_id: 'A', destination: 'Far Rockaway', direction: 'Downtown', arrival_time: '2099-01-01T00:03:00Z' }];
+  const html = renderToStaticMarkup(React.createElement(ArrivalBoard, { data: { source: 'mta', arrivals }, error: '', loading: false }));
+  assert.doesNotMatch(html, />FX</);
+  assert.equal((html.match(/data-route="F"/g) || []).length, 3, 'two arrivals plus one F filter chip');
+  const alerts = renderToStaticMarkup(React.createElement(ServiceAlerts, { data: { alerts: [{ id: 'x', header: 'F delays', route_ids: ['F', 'FX'] }] } }));
+  assert.match(alerts, /Routes: F</);
+});
