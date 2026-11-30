@@ -4,7 +4,7 @@ import ResourceState from '../components/ResourceState';
 import { rememberTargetName, useTargetLabel } from '../hooks/useTargetLabel';
 import { useI18n } from '../i18n';
 import { lineLabel, stationLines } from '../services/lines';
-import { mergeComplexes } from '../services/complexes';
+import { complexIds, mergeComplexes } from '../services/complexes';
 import { legHeadsigns, loadPatterns } from '../services/directions';
 
 const Bullets = ({ routes }) => <span className="bullets" aria-hidden="true">{stationLines(routes).map(route => <span key={route} className="route small" data-route={route}>{route}</span>)}</span>;
@@ -144,22 +144,44 @@ function useHeadsigns(leg) {
   return headsigns;
 }
 
-function Leg({ leg, next }) {
+// A walk between platforms of the same station complex (e.g. 14 St-Union Sq 6 -> N) is a transfer inside the station.
+function inStation(leg) {
+  return leg.mode === 'walk' && leg.from?.mode === 'subway' && leg.to?.mode === 'subway' && complexIds(leg.from.id).includes(leg.to.id);
+}
+
+// Pair each step with what follows it; in-station walks are folded into the transfer note of the ride before them.
+function displayLegs(legs) {
+  const items = [];
+  legs.forEach((leg, index) => {
+    if (inStation(leg) && items.length && items.at(-1).leg.mode !== 'walk') { items.at(-1).transferSeconds = leg.duration_seconds; return; }
+    items.push({ leg, transferSeconds: 0 });
+  });
+  return items.map((item, index) => ({ ...item, next: items[index + 1]?.leg || null }));
+}
+
+function Leg({ leg, next, transferSeconds }) {
   const { t } = useI18n();
   const headsigns = useHeadsigns(leg);
   const walk = leg.mode === 'walk';
   const count = Array.isArray(leg.stop_ids) ? leg.stop_ids.length - 1 : 0;
   const name = item => (item.mode === 'bus' ? item.route_id : lineLabel(item.route_id));
   const bullet = (item, small) => <span className={`route${item.mode === 'bus' ? ' bus' : ''}${small ? ' small' : ''}`} data-route={item.mode === 'bus' ? undefined : lineLabel(item.route_id)}>{name(item)}</span>;
-  const badge = walk ? <span className="route walk" aria-hidden="true">🚶</span> : bullet(leg);
-  return <li>{badge}<div className="grow">
-    <strong>{walk ? <>{t('walkTo')} <Place target={leg.to} /></> : <>{t(leg.mode === 'bus' ? 'takeBus' : 'takeSubway')} {name(leg)}</>}</strong>
+  if (walk) return <li><span className="route walk" aria-hidden="true">🚶</span><div className="grow">
+    <strong>{t('walkTo')} <Place target={leg.to} /></strong>
+    <small>{minutes(leg.duration_seconds)} min</small>
+  </div></li>;
+  const transfer = next && next.mode !== 'walk';
+  return <li>{bullet(leg)}<div className="grow">
+    <strong>{t(leg.mode === 'bus' ? 'takeBus' : 'takeSubway')} {name(leg)}</strong>
     {headsigns.length > 0 && <p className="leg-direction">{t('toward')} <strong>{headsigns.slice(0, 2).join(` ${t('or')} `)}</strong>{headsigns.length > 2 ? ` (+${headsigns.length - 2})` : ''}</p>}
-    <small>{walk ? `${minutes(leg.duration_seconds)} min` : <>{clock(leg.departure_time)} <Place target={leg.from} /> → {clock(leg.arrival_time)}{count > 0 ? ` · ${count} ${t(count === 1 ? 'stop' : 'stops')}` : ''}</>}</small>
-    {!walk && <div className={`get-off${next ? ' is-transfer' : ''}`}>
-      <span>{t('getOffAt')} <strong><Place target={leg.to} /></strong></span>
-      {next && <span className="transfer-to">{next.mode === 'walk' ? <>{t('thenWalkTo')} <strong><Place target={next.to} /></strong></> : <>{t('transferTo')} {bullet(next, true)}</>}</span>}
-    </div>}
+    <ol className="leg-steps">
+      <li className="leg-stop"><span className="leg-time">{clock(leg.departure_time)}</span><span>{t('getOnAt')} <strong><Place target={leg.from} /></strong></span></li>
+      <li className="leg-ride">{count > 0 ? `${count} ${t(count === 1 ? 'stop' : 'stops')} · ` : ''}{minutes(leg.duration_seconds)} min</li>
+      <li className={`leg-stop get-off${next ? ' is-transfer' : ''}`}><span className="leg-time">{clock(leg.arrival_time)}</span><span>{t('getOffAt')} <strong><Place target={leg.to} /></strong>
+        {next && <span className="transfer-to">{transfer
+          ? <>{t('transferTo')} {bullet(next, true)}{transferSeconds ? ` ${t('inStation')} · ${minutes(transferSeconds)} min ${t('walk')}` : ''}</>
+          : <>{t('thenWalkTo')} <strong><Place target={next.to} /></strong></>}</span>}</span></li>
+    </ol>
     {leg.mode === 'subway' && <LegAccess leg={leg} />}
   </div></li>;
 }
@@ -201,7 +223,7 @@ export default function PlannerPage() {
     {!state.data && !state.loading && !state.error && <p>{t('plannerEmpty')}</p>}
     {journeys.map((journey, index) => <article className="journey" key={journey.id}><h3>{t('option')} {index + 1}</h3>
       <p className="journey-summary"><strong>{clock(journey.departure_time)} – {clock(journey.arrival_time)}</strong> · {minutes(journey.duration_seconds)} min · {journey.transfers} {t(journey.transfers === 1 ? 'transfer' : 'transfers')}</p>
-      {journey.legs.length ? <ol>{journey.legs.map((leg, legIndex) => <Leg key={`${journey.id}-${legIndex}`} leg={leg} next={journey.legs[legIndex + 1] || null} />)}</ol> : <p>{t('sameStop')}</p>}
+      {journey.legs.length ? <ol>{displayLegs(journey.legs).map((item, legIndex) => <Leg key={`${journey.id}-${legIndex}`} {...item} />)}</ol> : <p>{t('sameStop')}</p>}
     </article>)}
     {state.data && <p className="muted">{t('scheduleBasis')}{state.data.updated_at ? ` · ${t('scheduleLoaded')} ${new Date(state.data.updated_at).toLocaleDateString()}` : ''}</p>}
   </ResourceState></section></div></div>;
