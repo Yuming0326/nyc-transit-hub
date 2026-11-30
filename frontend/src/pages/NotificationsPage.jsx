@@ -2,12 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../services/api';
 import ResourceState from '../components/ResourceState';
 import { useI18n } from '../i18n';
-
-async function targetId(target) {
-  const bytes = new TextEncoder().encode(JSON.stringify([target.mode, target.type, target.id]));
-  const digest = await crypto.subtle.digest('SHA-256', bytes);
-  return [...new Uint8Array(digest)].map(value => value.toString(16).padStart(2, '0')).join('');
-}
+import { targetDigest as targetId } from '../services/targets';
 
 export default function NotificationsPage({ user, station }) {
   const { t } = useI18n();
