@@ -1,0 +1,77 @@
+/* Explore & map page. Kept apart from styles.css so dashboard edits there merge cleanly. */
+.explore .list-panel h2{margin-bottom:12px}
+.explore .mode-chips{margin-bottom:14px}
+.explore .mode-chips .chip{padding:7px 16px;font-size:14px}
+
+/* Subway line picker: a grid of official bullets */
+.line-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:8px}
+.line-button{display:grid;place-items:center;border:0;background:transparent;padding:4px;border-radius:12px}
+.line-button .route{min-width:38px;height:38px;border-radius:19px;font-size:17px}
+.line-button:hover:not(:disabled){background:#eef3f1}
+.line-button:hover .route{transform:scale(1.06)}
+
+/* Bus search */
+.borough-chips{margin:10px 0 6px}
+.explore .search-box input{width:100%}
+.small-search{margin:4px 0 8px}
+.small-search input{padding:9px 0}
+
+/* Selected route */
+.back-link{margin:-4px 0 8px -6px;color:#52636d}
+.route-header{display:flex;align-items:center;gap:12px;padding:4px 0 12px}
+.route-header>.route{min-width:46px;height:46px;border-radius:23px;font-size:20px;flex:0 0 auto}
+.route-title{flex:1;min-width:0}
+.route-title strong{display:block;font-size:17px;line-height:1.25}
+.route-title small{margin-top:2px}
+
+.alert-line{font-size:14px;margin:0 0 12px;padding:8px 12px;border-radius:8px;background:#f4f6f8}
+.alert-line.alert-ok{color:#146c43;background:#e8f6ee}
+.explore-alerts{border:1px solid #e7ce75;border-radius:10px;background:#fffaf0;padding:10px 14px;margin:0 0 14px}
+.explore-alerts h3{margin:0 0 4px;font-size:14px;color:#7a5700}
+.explore-alerts .alert{margin-top:6px}
+.explore-alerts .alert p{font-size:13px;white-space:pre-line;max-height:180px;overflow:auto}
+
+.stops-heading h3{margin:8px 0 6px}
+.stops-heading .muted{font-weight:400}
+
+/* Stops drawn on a vertical line in the route's color */
+.stop-list .row-item{position:relative;padding-left:22px;border-top:0}
+.stop-list .row-item::before{content:"";position:absolute;left:8px;top:0;bottom:0;width:4px;background:var(--line-color,#52636d)}
+.stop-list .row-item:first-child::before{top:50%}
+.stop-list .row-item:last-child::before{bottom:50%}
+.stop-list .row-item::after{content:"";position:absolute;left:4px;top:50%;width:12px;height:12px;margin-top:-6px;border-radius:50%;background:#fff;border:3px solid var(--line-color,#52636d);box-sizing:border-box}
+.stop-list .row-main{padding:9px 8px}
+
+/* Saved chips */
+.saved-chips{margin:0}
+.saved-chip{gap:6px;max-width:100%;padding:5px 10px}
+.saved-chip .star{color:#c99a06}
+.saved-chip-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:170px}
+.small-note{font-size:13px;margin:14px 0 0}
+
+/* Map */
+.map-panel .panel-heading{margin-bottom:12px}
+.map-interactive{position:relative;touch-action:none;user-select:none}
+.map-interactive svg{cursor:grab}
+.map-interactive svg:active{cursor:grabbing}
+.map-interactive .map-line{stroke-width:3;opacity:.95}
+.map-interactive .map-line-faded{opacity:.14}
+.map-interactive .map-line-active{stroke-width:5;opacity:1}
+.map-interactive .map-point circle{fill:#fff;stroke:#173f31}
+.map-interactive .map-point:hover circle{fill:#f5cc27}
+.map-interactive .map-point circle.map-selected{fill:#f5cc27;stroke:#173f31}
+.map-interactive .map-point text{font-family:Inter,system-ui,sans-serif;font-weight:700;paint-order:stroke;stroke:#fff;stroke-linejoin:round;fill:#182833;pointer-events:none}
+.map-vehicle rect{fill:#1f5fa8;stroke:#fff}
+.map-controls{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px}
+.map-controls button{width:34px;height:34px;padding:0;font-size:18px;font-weight:700;line-height:1;background:#fff;box-shadow:0 2px 6px rgba(20,43,34,.12)}
+.map-note{font-size:13px;margin:10px 0 0}
+
+/* Arrivals for the chosen station or stop */
+.heading-actions{display:flex;gap:8px;align-items:center}
+.explore .station-lines{justify-content:flex-start;margin-top:6px}
+.direction-group h3{font-size:13px;text-transform:uppercase;letter-spacing:.5px;color:#5c6e78;margin:14px 0 2px}
+.direction-group:first-of-type h3{margin-top:4px}
+
+@media(max-width:800px){
+  .line-grid{grid-template-columns:repeat(auto-fill,minmax(40px,1fr))}
+}
