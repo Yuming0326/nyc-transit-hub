@@ -3,6 +3,29 @@
 React + Vite frontend, Python Flask API, Firebase Authentication and Cloud Firestore.
 The application runs without Firebase credentials. Demo mode remains the default. The backend connects the MTA adapter to the existing Flask endpoints; set `TRANSIT_MODE=live` to use the imported station catalog and official realtime arrivals/alerts. Live failures return explicit errors, never fictional fallback data. The frontend displays live/demo labels using the configured mode and response source.
 
+Hosted: https://nyc-transit-hub-web.onrender.com (frontend) and https://nyc-transit-hub-yp6g.onrender.com (API). See [deployment](docs/deployment.md).
+
+## Features
+
+- **Stations:** search subway stations (station complexes such as Fulton St shown once) or pick a nearby one; next trains with line/direction filters and 30 s refresh; service alerts and station status (line disruptions, elevator/escalator outages), folded by default; save stations and turn on alerts.
+- **Lines & map:** subway lines and bus routes on an OpenStreetMap map with real route geometry, stops, live bus positions and route alerts; save bus stops and routes.
+- **Trip planner:** schedule-based subway and bus journeys with get-on/get-off times, stop counts, direction ("Toward …"), in-station transfers and elevator/escalator outages along the way.
+- **Accounts and notifications:** Google sign-in (Firebase), saved items in Firestore, per-station alert subscriptions and an in-app notification bell.
+- **Languages:** English and Simplified Chinese, remembered across reloads.
+
+## Known limitations
+
+- The trip planner uses the published MTA timetable (the import date is shown), not live delays or reroutes.
+- Subway-to-subway transfers follow the MTA transfer list (same station or station complex); the planner does not walk riders on the street between separate subway stations. Bus↔bus walks are limited to 250 m and bus↔subway to 300 m, one walk between rides.
+- The MTA equipment feed only reports outages and has no elevator locations; equipment not reported out is "no reported outage", not confirmed working.
+- MTA alerts can be stale overnight; the API then returns an explicit unavailable state.
+- Part-time stops are marked generically because trip data has no time-of-day labels.
+- Notifications are in-app only and are checked while the site is open; no browser push or email.
+- Bus arrivals show one direction per stop (each NYC bus stop serves one side of the street); the stop view still shows the raw GTFS direction number.
+- On Render's Free plan, bus trip plans can exceed the 512 MB memory limit; see [deployment → operational limits](docs/deployment.md#operational-limits).
+- Station complexes (`frontend/src/services/complexes.js`) and planner directions (`frontend/src/services/subwayPatterns.json`) are snapshots of the MTA static feed from Nov 30, 2026 and need regenerating when the feed changes.
+- Agreed scope changes (Nov 30): no standalone timetable view (C7), line status per station instead of an all-lines overview (C9), no separate "original MTA language" note (C16).
+
 ## Start the backend on Windows
 
 Zachary's account/personalization and status/equipment APIs are implemented in this
@@ -55,6 +78,7 @@ python -m pytest
 ```
 ```bash
 cd frontend
+npm test
 npm run build
 ```
 
@@ -131,5 +155,5 @@ From `backend/`, run `python scripts/check_data_artifacts.py`; add `--schedules`
 after generating the local databases. The committed data inventory detects
 unreviewed artifact changes without external requests or credentials.
 
-## Next steps
-See [architecture](docs/architecture.md), [API contract](docs/api-contract.md), and [team workplan](docs/team-workplan.md). Subway static GTFS and realtime feeds are integrated. See [deployment](docs/deployment.md) for the hosted application and Firebase setup; the team workplan tracks remaining features.
+## More documentation
+See [architecture](docs/architecture.md), [API contract](docs/api-contract.md), and [team workplan](docs/team-workplan.md). Subway and bus static GTFS, realtime feeds, schedules, journey planning, accounts and notifications are integrated and deployed. See [deployment](docs/deployment.md) for the hosted application, Firebase setup and operational limits; the team workplan records the status of every task.
