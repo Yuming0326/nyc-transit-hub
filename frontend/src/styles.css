@@ -55,3 +55,4 @@
 details.alerts-panel>summary,details.station-status>summary{cursor:pointer;display:flex;align-items:center;gap:10px;flex-wrap:wrap;list-style:none}details.alerts-panel>summary::-webkit-details-marker,details.station-status>summary::-webkit-details-marker{display:none}
 details.alerts-panel>summary h2,details.station-status>summary h2{margin:0;font-size:16px}.fold-hint{margin-left:auto;font-size:13px}.fold-hint::after{content:' ▾'}details[open]>summary .fold-hint{visibility:hidden}details[open]>summary{margin-bottom:8px}
 details.station-status>summary h2{color:#9b2929}
+.filter-bar{display:flex;justify-content:space-between;align-items:flex-start;gap:8px 16px;flex-wrap:wrap;margin-bottom:12px}.filter-bar .chips{margin:0}

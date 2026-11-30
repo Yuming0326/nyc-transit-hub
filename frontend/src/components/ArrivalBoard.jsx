@@ -51,8 +51,10 @@ export default function ArrivalBoard({ data, error, loading, lastRefreshed, refr
     {loading && data && <p role="status" className="muted">Refreshing arrivals…</p>}
     {error && <p role="alert" className="error">{error} {data && 'Showing predictions from the last successful response.'}</p>}
     {data && <>
-      {routes.length > 1 && <Chips label="Filter by line" value={activeRoute} options={routes} onChange={setRoute} render={item => <span className="route small" data-route={item}>{item}</span>} />}
-      {directions.length > 1 && <Chips label="Filter by direction" value={activeDirection} options={directions} onChange={setDirection} />}
+      {(routes.length > 1 || directions.length > 1) && <div className="filter-bar">
+        {routes.length > 1 && <Chips label="Filter by line" value={activeRoute} options={routes} onChange={setRoute} render={item => <span className="route small" data-route={item}>{item}</span>} />}
+        {directions.length > 1 && <Chips label="Filter by direction" value={activeDirection} options={directions} onChange={setDirection} />}
+      </div>}
       <ol className="arrivals">{arrivals.map(arrival => <li className="arrival" key={arrival.id}><span className="route" data-route={line(arrival.route_id)}>{line(arrival.route_id)}</span><div><strong>{arrival.destination}</strong><small>{arrival.direction}</small></div><span className="eta"><b>{minutesAway(arrival.arrival_time)}</b><small>{clock(arrival.arrival_time)}</small></span></li>)}</ol>
       {!upcoming.length && <p>{error ? 'No upcoming arrivals in the last successful response.' : 'No upcoming arrivals.'}</p>}
       {upcoming.length > 0 && !matching.length && <p>No upcoming trains match this filter.</p>}
