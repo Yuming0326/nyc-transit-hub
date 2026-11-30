@@ -8,3 +8,6 @@ __pycache__/
 !.env.example
 *service-account*.json
 .DS_Store
+
+# B22: schedule databases built during deployment (see docs/deployment.md)
+backend/var/

@@ -22,9 +22,9 @@ function mount(store, options = {}) {
     return { favorites: [...store].map(station_id => ({ station_id })) };
   };
   const context = vm.createContext({ React, api, AbortController, AbortSignal,
-    auth: { currentUser: user }, logIn() {}, logOut() {},
+    auth: { currentUser: options.authPending ? null : user }, logIn: options.logIn || (() => {}), logOut() {},
     StationSearch: 'StationSearch', StationPage: 'StationPage',
-    onAuthStateChanged: (_auth, callback) => { authChanged = callback; callback(user); return () => {}; },
+    onAuthStateChanged: (_auth, callback) => { authChanged = callback; if (!options.authPending) callback(user); return () => {}; },
     useState(initial) { const i = cursor++; if (!(i in state)) state[i] = initial; return [state[i], value => { state[i] = typeof value === 'function' ? value(state[i]) : value; }]; },
     useEffect(fn, next) { const i = cursor++; if (!deps[i] || next.some((value, index) => value !== deps[i][index])) { deps[i] = next; effects.push(() => { cleanup[i]?.(); cleanup[i] = fn(); }); } },
   });
@@ -39,7 +39,7 @@ function mount(store, options = {}) {
   const text = node => Array.isArray(node) ? node.map(text).join('') : node && typeof node === 'object' ? text(node.children) : node == null || node === false ? '' : String(node);
   const button = label => nodes().find(node => node.type === 'button' && text(node) === label);
   render();
-  return { flush, nodes, text, button, signOut: () => { context.auth.currentUser = null; authChanged(null); }, dispose: () => cleanup.forEach(fn => fn?.()) };
+  return { flush, nodes, text, button, signOut: () => { context.auth.currentUser = null; authChanged(null); }, restore: next => { context.auth.currentUser = next; authChanged(next); }, user, dispose: () => cleanup.forEach(fn => fn?.()) };
 }
 
 test('favorites are discoverable, save, restore after remount, select and remove', async () => {
@@ -91,5 +91,39 @@ test('favorites errors are visible and retry reloads server state', async () => 
   assert.ok(page.button('Union Square'), 'failed delete retains saved station');
   page.signOut(); await page.flush();
   assert.equal(page.button('Union Square'), undefined);
+  page.dispose();
+});
+
+test('reload shows a checking state until Firebase restores or rules out the session', async () => {
+  const page = mount(new Set(['R20']), { authPending: true });
+  await page.flush();
+  const header = page.button('Checking sign-in…');
+  assert.ok(header);
+  assert.equal(header.props.disabled, true);
+  assert.ok(!page.nodes().some(node => page.text(node) === 'Sign in to save your stations.'));
+  page.restore(page.user);
+  await page.flush();
+  assert.ok(page.button('Sign out'));
+  assert.ok(page.button('Union Square'), 'restored session reloads saved stations');
+  page.signOut(); await page.flush();
+  assert.ok(page.button('Sign in with Google'));
+  assert.equal(page.button('Union Square'), undefined);
+  page.dispose();
+});
+
+test('a canceled sign-in shows no error and a failed one shows its message', async () => {
+  let outcome = async () => null;
+  const page = mount(new Set(), { authPending: true, logIn: () => outcome() });
+  page.restore(null);
+  await page.flush();
+  await page.button('Sign in with Google').props.onClick();
+  await page.flush();
+  assert.ok(!page.nodes().some(node => node.props.role === 'alert'));
+  assert.equal(page.button('Sign in with Google').props.disabled, false);
+  outcome = async () => { throw new Error('Your browser blocked the Google sign-in window.'); };
+  await page.button('Sign in with Google').props.onClick();
+  await page.flush();
+  assert.ok(page.nodes().some(node => node.props.role === 'alert' && page.text(node).includes('blocked')));
+  assert.equal(page.button('Sign in with Google').props.disabled, false, 'user can retry after a failure');
   page.dispose();
 });

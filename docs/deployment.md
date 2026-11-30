@@ -9,7 +9,7 @@ by Yuming, Zachary, and Zhaorui.
 | --- | --- |
 | Frontend | https://nyc-transit-hub-web.onrender.com |
 | Backend | https://nyc-transit-hub-yp6g.onrender.com |
-| Deployment branch | `setup/shared-setup` |
+| Deployment branch | `main` (switched from `setup/shared-setup` after PR #5; confirmed November 30, 2026 because hosted `/api/service-status` responds) |
 | Firebase project | `nyc-transit-hub-9d406` |
 | Auto-Deploy | Off for both Render services |
 
@@ -34,10 +34,10 @@ rebuilds on demand, and favorites persist in Firestore. Check workspace usage be
 | --- | --- | --- |
 | Service name | `nyc-transit-hub-web` | `nyc-transit-hub-yp6g` |
 | Repository | NYC Transit Hub GitHub repository | Same repository |
-| Branch | `setup/shared-setup` | `setup/shared-setup` |
+| Branch | `main` | `main` |
 | Root Directory | `frontend` | `backend` |
 | Language / Runtime | Static Site | Python 3 |
-| Build Command | `npm ci && npm run build` | `pip install -r requirements.txt` |
+| Build Command | `npm ci && npm run build` | See [B22 schedule data](#b22-schedule-data-on-render) |
 | Publish Directory | `dist` | — |
 | Start Command | — | See below |
 | Health Check Path | — | `/api/health` |
@@ -53,7 +53,7 @@ gunicorn --workers 1 --threads 4 --bind 0.0.0.0:$PORT --timeout 120 'app:create_
 Render supplies `PORT`. The browser fetches the API directly by its public
 origin. The dashboard currently renders at `/`, so no static rewrite is needed.
 Both services are configured. With Auto-Deploy off, deploy the intended revision
-manually from `setup/shared-setup`.
+manually from `main`.
 
 ### Frontend build environment
 
@@ -79,6 +79,8 @@ Keep private credentials exclusively on the backend.
 | `MTA_BUS_TIME_API_KEY` | Existing Bus Time key, entered as a backend environment variable |
 | `FIREBASE_PROJECT_ID` | `nyc-transit-hub-9d406` |
 | `GOOGLE_APPLICATION_CREDENTIALS` | `/etc/secrets/firebase-service-account.json` |
+| `SCHEDULE_DIR` | `/opt/render/project/src/backend/var/schedules` (B22) |
+| `PAGINATION_SIGNING_KEY` | Long random backend-only string, e.g. output of `python -c "import secrets;print(secrets.token_urlsafe(32))"`. Keeps list cursors valid across restarts. |
 
 In the backend's **Environment → Secret Files**, add the Firebase service-account
 JSON as `firebase-service-account.json`. The existing Admin SDK code uses
@@ -90,6 +92,47 @@ In the existing Firebase project, verify that Google is enabled under
 **Authentication → Settings → Authorized domains**. Keep restrictive Firestore rules that deny direct client access, as in
 `firestore.rules`. Flask verifies
 the Firebase ID token for favorites, then uses the Admin SDK for Firestore.
+
+## B22 schedule data on Render
+
+`/api/schedules` and `/api/journeys` need the seven schedule databases, which are
+not in Git (about 1.1 GB uncompressed). On November 30, 2026 the hosted backend
+returned 503 `Schedule feed subway is unavailable` for `/api/schedules` because
+they were missing. The Web Service build now rebuilds them on every deploy:
+
+```sh
+pip install -r requirements.txt && python scripts/prepare_schedule_artifacts.py --rebuild-verified --prepare --download-dir /tmp/gtfs-zips --output var/schedules
+```
+
+with `SCHEDULE_DIR=/opt/render/project/src/backend/var/schedules`.
+
+What the build does:
+
+1. Downloads the seven official MTA GTFS ZIPs and stops if any ZIP's SHA-256
+   differs from the tracked `schedules/manifest.json` (the MTA published a new
+   timetable; refresh the snapshot through a reviewed PR first).
+2. Rebuilds the databases with the repository's importer and stops unless every
+   reviewed manifest field matches exactly: row counts, headers, crosswalk gaps,
+   active route IDs, calendar ranges and feed_info.
+3. Only the compressed artifact bytes may differ. They change with the SQLite and
+   zlib versions (the November 28 rebuild mismatch in
+   `schedule-deployment-verification.json` is this). The deployment manifest in
+   `var/schedules/manifest.json` keeps the reviewed `imported_at` and records both
+   the rebuilt and reviewed artifact hashes under `deployment_rebuild`. The
+   tracked manifest is never modified.
+4. `--prepare` decompresses each feed once and deletes the `.gz` copies, so the
+   service never decompresses during a request.
+
+Measured locally (Python 3.13, November 30, 2026): about 3 minutes, 132 MB peak
+memory, 1.1 GB on disk. With the data loaded, `/api/schedules` answered in
+0.02 s and a subway+bus `/api/journeys` request took about 10 s at 225 MB RSS,
+inside the Free instance's 512 MB. Render's slower Free CPU can make the first
+journey request take longer; the 120 s Gunicorn timeout covers it. Rehearse a
+journey before presenting. If the Render build runs out of disk or time, the
+deploy fails and the previous deploy keeps serving; record that under B22.
+
+The MTA feeds in this snapshot cover service through January 2, 2027 (bus) and
+May 15, 2027 (subway). Requests outside those dates return 503 by design.
 
 ## Local verification
 

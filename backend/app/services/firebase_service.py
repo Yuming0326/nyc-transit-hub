@@ -21,14 +21,18 @@ def require_user(handler):
         if not header.startswith('Bearer ') or not header[7:].strip():
             raise Unauthorized('Sign in to access personalized features.')
         app = firebase_app()
-        from firebase_admin import auth
+        from firebase_admin import auth, exceptions as firebase_errors
         try:
             decoded = auth.verify_id_token(header[7:], app=app, check_revoked=True)
             uid = decoded.get('uid')
             if not isinstance(uid, str) or not uid or len(uid) > 128 or '/' in uid:
                 raise ValueError('Invalid user identity')
             g.user_id = uid
-        except auth.CertificateFetchError as error:
+        except (auth.CertificateFetchError, firebase_errors.UnavailableError,
+                firebase_errors.DeadlineExceededError) as error:
+            # check_revoked=True also calls the Firebase Auth API. A network or
+            # Firebase outage there is not proof the user's token is invalid, so
+            # answer 503 (retry) instead of 401 (which clients treat as signed out).
             raise ServiceUnavailable('Firebase token verification is temporarily unavailable.') from error
         except Exception as error:
             raise Unauthorized('Invalid or expired Firebase token.') from error
