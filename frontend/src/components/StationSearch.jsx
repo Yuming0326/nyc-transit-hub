@@ -3,10 +3,13 @@ import { useI18n } from '../i18n';
 
 const MAX_RESULTS = 8;
 
+// Express variants (FX = diamond F, 6X, 7X) share the local line's bullet on station lists.
+export const stationLines = routes => [...new Set((routes || []).map(route => /^[0-9A-Z]X$/.test(route) ? route[0] : route))];
+
 export function StationRow({ station, selected, onSelect, meta }) {
   return <button type="button" className="row-main" aria-pressed={selected} onClick={() => onSelect(station.id)}>
     <span className="row-text"><strong>{station.name}</strong>{meta && <small>{meta}</small>}</span>
-    <span className="bullets" aria-label={`Lines ${station.routes.join(', ')}`}>{station.routes.map(route => <span key={route} className="route small" data-route={route} aria-hidden="true">{route}</span>)}</span>
+    <span className="bullets" aria-label={`Lines ${stationLines(station.routes).join(', ')}`}>{stationLines(station.routes).map(route => <span key={route} className="route small" data-route={route} aria-hidden="true">{route}</span>)}</span>
   </button>;
 }
 

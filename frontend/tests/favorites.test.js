@@ -132,3 +132,14 @@ test('a canceled sign-in shows no error and a failed one shows its message', asy
   assert.equal(page.button('Sign in with Google').props.disabled, false, 'user can retry after a failure');
   page.dispose();
 });
+
+test('express variants like FX show as the plain line in the station header', async () => {
+  stations[0].routes = ['A', 'C', 'F', 'FX'];
+  const page = mount(new Set());
+  await page.flush();
+  const header = page.nodes().find(node => (node.props.className || '').includes('station-header'));
+  const bullets = page.nodes().filter(node => node.props['data-route'] && page.text(header).includes(page.text(node)));
+  assert.deepEqual([...new Set(bullets.map(node => node.props['data-route']))], ['A', 'C', 'F']);
+  stations[0].routes = ['R'];
+  page.dispose();
+});

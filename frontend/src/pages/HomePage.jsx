@@ -11,6 +11,9 @@ import { api } from '../services/api';
 import { auth, logIn, logOut } from '../services/firebase';
 import { useI18n } from '../i18n';
 
+// Express variants (FX = diamond F, 6X, 7X) share the local line's bullet in headers and lists.
+const stationLines = routes => [...new Set((routes || []).map(route => /^[0-9A-Z]X$/.test(route) ? route[0] : route))];
+
 export default function HomePage() {
   const { language, setLanguage, t } = useI18n();
   const [activePage, setActivePage] = useState('dashboard');
@@ -107,7 +110,7 @@ export default function HomePage() {
                 const saved = stations.find(value => value.id === item.station_id);
                 const name = saved?.name || item.station_id;
                 return <li key={item.station_id} className="row-item">
-                  <button type="button" className="row-main" aria-pressed={selected === item.station_id} disabled={!saved} onClick={() => pickStation(item.station_id)}><span className="row-text"><strong>{name}</strong></span><span className="bullets" aria-hidden="true">{(saved?.routes || []).map(route => <span key={route} className="route small" data-route={route}>{route}</span>)}</span></button>
+                  <button type="button" className="row-main" aria-pressed={selected === item.station_id} disabled={!saved} onClick={() => pickStation(item.station_id)}><span className="row-text"><strong>{name}</strong></span><span className="bullets" aria-hidden="true">{stationLines(saved?.routes).map(route => <span key={route} className="route small" data-route={route}>{route}</span>)}</span></button>
                   <button type="button" className="star-button is-saved" aria-pressed="true" aria-label={`${t('removeSaved')}: ${name}`} disabled={busy || favoritesLoading} onClick={() => toggleFavorite(item.station_id)}><span aria-hidden="true">★</span></button>
                 </li>;
               })}</ul>}
@@ -118,7 +121,7 @@ export default function HomePage() {
         <div className="dash-main">
           {stationsLoading ? <section className="panel"><p role="status">{t('loading')}</p></section> : stationsError ? null : station ? <>
             <section className="panel station-header">
-              <div><p className="eyebrow">{t('subwayStation')}</p><h2 id="station-title" className="station-title" tabIndex={-1}>{station.name}</h2><div className="bullets" aria-label={`Lines ${station.routes.join(', ')}`}>{station.routes.map(route => <span key={route} className="route" data-route={route} aria-hidden="true">{route}</span>)}</div></div>
+              <div><p className="eyebrow">{t('subwayStation')}</p><h2 id="station-title" className="station-title" tabIndex={-1}>{station.name}</h2><div className="bullets" aria-label={`Lines ${stationLines(station.routes).join(', ')}`}>{stationLines(station.routes).map(route => <span key={route} className="route" data-route={route} aria-hidden="true">{route}</span>)}</div></div>
               {auth && <button type="button" className={`star-button large${saved ? ' is-saved' : ''}`} aria-pressed={saved} aria-label={saved ? t('removeSavedStation') : t('saveStation')} title={!user ? t('signInToSaveStations') : undefined} aria-busy={busy} disabled={authLoading || (Boolean(user) && (favoritesLoading || Boolean(favoritesError)))} onClick={() => (user ? toggleFavorite(station.id) : changeAuth())}><span aria-hidden="true">{saved ? '★' : '☆'}</span><span className="star-label">{busy ? t('updating') : saved ? t('saved') : t('save')}</span></button>}
             </section>
             <StationPage key={station.id} station={station} />
