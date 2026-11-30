@@ -3,9 +3,9 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { lineOf, routeColor } from '../services/routeColors';
 
-// Light street basemap (CARTO Positron, built on OpenStreetMap). Colored lines stand out on it.
-const TILE_URL = 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png';
-const ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>';
+// OpenStreetMap street tiles (no API key). explore.css greys them out so the colored lines stand out.
+const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 const NYC_CENTER = [40.7128, -73.95];
 
 function featureLines(feature) {
@@ -28,7 +28,7 @@ export default function TransitMap({ data, mode = 'subway', routeId = '', select
   useEffect(() => {
     const map = L.map(containerRef.current, { center: NYC_CENTER, zoom: 11, minZoom: 9, maxZoom: 18, zoomControl: false });
     L.control.zoom({ position: 'topright', zoomInTitle: labels.zoomIn || 'Zoom in', zoomOutTitle: labels.zoomOut || 'Zoom out' }).addTo(map);
-    L.tileLayer(TILE_URL, { attribution: ATTRIBUTION, subdomains: 'abcd', maxZoom: 19 }).addTo(map);
+    L.tileLayer(TILE_URL, { attribution: ATTRIBUTION, maxZoom: 19 }).addTo(map);
     layersRef.current = { lines: L.layerGroup().addTo(map), points: L.layerGroup().addTo(map), vehicles: L.layerGroup().addTo(map), focus: null };
     mapRef.current = map;
     // The panel can change size after mount (fonts, layout); keep tiles filling it.
@@ -79,8 +79,8 @@ export default function TransitMap({ data, mode = 'subway', routeId = '', select
     for (const entity of shown) {
       const isSelected = entity.id === selectedId;
       const marker = L.circleMarker([entity.latitude, entity.longitude], {
-        radius: isSelected ? 8 : highlighting || mode === 'bus' ? 5 : 3.5,
-        color: '#173f31', weight: isSelected ? 3 : 1.5, fillColor: isSelected ? '#f5cc27' : '#ffffff', fillOpacity: 1,
+        radius: isSelected ? 8 : highlighting || mode === 'bus' ? 5 : 2.5,
+        color: '#173f31', weight: isSelected ? 3 : highlighting || mode === 'bus' ? 1.5 : 1, fillColor: isSelected ? '#f5cc27' : '#ffffff', fillOpacity: 1,
       });
       marker.bindTooltip(escapeHtml(entity.name), { direction: 'right', offset: [8, 0], permanent: isSelected, className: isSelected ? 'map-tooltip selected' : 'map-tooltip' });
       marker.on('click', () => onSelectRef.current?.(entity));
