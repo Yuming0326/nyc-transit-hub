@@ -51,19 +51,13 @@
 
 /* Map */
 .map-panel .panel-heading{margin-bottom:12px}
-.map-interactive{position:relative;touch-action:none;user-select:none}
-.map-interactive svg{cursor:grab}
-.map-interactive svg:active{cursor:grabbing}
-.map-interactive .map-line{stroke-width:3;opacity:.95}
-.map-interactive .map-line-faded{opacity:.14}
-.map-interactive .map-line-active{stroke-width:5;opacity:1}
-.map-interactive .map-point circle{fill:#fff;stroke:#173f31}
-.map-interactive .map-point:hover circle{fill:#f5cc27}
-.map-interactive .map-point circle.map-selected{fill:#f5cc27;stroke:#173f31}
-.map-interactive .map-point text{font-family:Inter,system-ui,sans-serif;font-weight:700;paint-order:stroke;stroke:#fff;stroke-linejoin:round;fill:#182833;pointer-events:none}
-.map-vehicle rect{fill:#1f5fa8;stroke:#fff}
-.map-controls{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px}
-.map-controls button{width:34px;height:34px;padding:0;font-size:18px;font-weight:700;line-height:1;background:#fff;box-shadow:0 2px 6px rgba(20,43,34,.12)}
+.map-leaflet{position:relative;border:1px solid #d6e0e4;border-radius:12px;overflow:hidden;background:#eef3f1}
+.map-canvas{height:480px;width:100%;border-radius:12px;z-index:0;font:inherit}
+.map-leaflet .leaflet-control-zoom a{width:34px;height:34px;line-height:32px;font-size:18px;color:#173f31}
+.map-fit{position:absolute;right:10px;top:84px;z-index:500;width:36px;height:36px;padding:0;font-size:17px;font-weight:700;line-height:1;background:#fff;border:2px solid rgba(0,0,0,.2);border-radius:4px;background-clip:padding-box}
+.map-tooltip{font:600 12px Inter,system-ui,sans-serif;color:#182833;padding:3px 7px;border-radius:6px;box-shadow:0 1px 4px rgba(20,43,34,.2)}
+.map-tooltip.selected{font-size:13px;font-weight:800}
+.map-bus-icon span{display:block;width:16px;height:16px;border-radius:4px;background:#1f5fa8;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35);box-sizing:border-box}
 .map-note{font-size:13px;margin:10px 0 0}
 
 /* Arrivals for the chosen station or stop */
@@ -73,5 +67,7 @@
 .direction-group:first-of-type h3{margin-top:4px}
 
 @media(max-width:800px){
+  .map-canvas{height:340px}
   .line-grid{grid-template-columns:repeat(auto-fill,minmax(40px,1fr))}
 }
+.map-leaflet .leaflet-control-attribution{font-size:10px}
