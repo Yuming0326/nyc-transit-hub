@@ -1,10 +1,12 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ResourceState from '../components/ResourceState';
 import TransitMap from '../components/TransitMap';
 import { stationLines } from '../services/lines';
 import { useSavedItems } from '../hooks/useSavedItems';
 import { rememberTargetName, useTargetLabel } from '../hooks/useTargetLabel';
 import { targetKey } from '../services/targets';
+import { api } from '../services/api';
+import { mergeComplexes, primaryId } from '../services/complexes';
 import { auth, logIn } from '../services/firebase';
 import { useApiResource } from '../hooks/useApiResource';
 import { BUS_GROUPS, busGroup, busShortName, lineOf, routeColor } from '../services/routeColors';
@@ -119,6 +121,31 @@ function Arrivals({ resource, mode, routeId, s }) {
   </ResourceState>;
 }
 
+// Arrivals for one stop, or for every platform of a station complex (Fulton St 2/3, 4/5, A/C, J/Z), combined.
+function useArrivals(paths) {
+  const key = paths.join('|');
+  const [state, setState] = useState({ data: null, error: '', loading: Boolean(key) });
+  const request = useRef(0);
+  const load = useCallback(async () => {
+    if (!key) return;
+    const id = ++request.current;
+    setState(previous => ({ ...previous, error: '', loading: true }));
+    try {
+      const results = await Promise.all(key.split('|').map(path => api(path, { signal: AbortSignal.timeout(45000) })));
+      const data = results.length === 1 ? results[0] : { ...results[0], arrivals: results.flatMap((result, index) => (result?.arrivals || []).map(item => ({ ...item, id: `${index}:${item.id}` }))) };
+      if (id === request.current) setState({ data, error: '', loading: false });
+    } catch (error) {
+      if (id === request.current) setState(previous => ({ ...previous, error: error.name === 'TimeoutError' ? 'Request timed out. Please retry.' : error.message, loading: false }));
+    }
+  }, [key]);
+  useEffect(() => {
+    setState({ data: null, error: '', loading: Boolean(key) });
+    load();
+    return () => { request.current += 1; };
+  }, [key, load]);
+  return { ...state, reload: load };
+}
+
 export default function ExplorePage({ user }) {
   const { t, language } = useI18n();
   const s = STRINGS[language] || STRINGS.en;
@@ -139,8 +166,16 @@ export default function ExplorePage({ user }) {
   const map = useApiResource(mapPath, { enabled: Boolean(mapPath) });
   const vehicles = useApiResource(mode === 'bus' && routeId ? `/bus/vehicles?route_id=${encodeURIComponent(routeId)}` : null, { enabled: mode === 'bus' && Boolean(routeId) });
   const alerts = useApiResource(routeId ? `/transit/alerts?mode=${mode}&route_id=${encodeURIComponent(routeId)}` : null, { enabled: Boolean(routeId) });
-  const arrivalsPath = selected ? (mode === 'bus' ? `/bus/stops/${encodeURIComponent(selected.id)}/arrivals${routeId ? `?route_id=${encodeURIComponent(routeId)}` : ''}` : `/stations/${encodeURIComponent(selected.id)}/arrivals`) : null;
-  const arrivals = useApiResource(arrivalsPath, { enabled: Boolean(arrivalsPath) });
+  const arrivalPaths = !selected ? [] : mode === 'bus'
+    ? [`/bus/stops/${encodeURIComponent(selected.id)}/arrivals${routeId ? `?route_id=${encodeURIComponent(routeId)}` : ''}`]
+    : (selected.memberIds?.length ? selected.memberIds : [selected.id]).map(id => `/stations/${encodeURIComponent(id)}/arrivals`);
+  const arrivals = useArrivals(arrivalPaths);
+  // One station per complex on the map and in stop lists, like the dashboard.
+  const mergedStations = useMemo(() => (mode === 'subway' && Array.isArray(map.data?.stations)
+    ? mergeComplexes(map.data.stations.filter(item => item?.id).map(item => ({ ...item, routes: Array.isArray(item.routes) ? item.routes : [] })))
+    : null), [mode, map.data]);
+  const complexOf = useMemo(() => new Map((mergedStations || []).flatMap(station => (station.memberIds || [station.id]).map(id => [id, station]))), [mergedStations]);
+  const mapData = useMemo(() => (mergedStations ? { ...map.data, stations: mergedStations } : map.data), [map.data, mergedStations]);
 
   const { reload: reloadVehicles } = vehicles;
   useEffect(() => {
@@ -166,7 +201,8 @@ export default function ExplorePage({ user }) {
   }, [mode, routeRows, query, busFilter]);
 
   const entities = mode === 'bus' ? detail.data?.stops : detail.data?.stations;
-  const entityRows = Array.isArray(entities) ? entities : [];
+  const entityRows = !Array.isArray(entities) ? [] : mode === 'bus' ? entities
+    : entities.map(item => complexOf.get(item.id) || item).filter((item, index, rows) => rows.findIndex(other => primaryId(other.id) === primaryId(item.id)) === index);
   const stopMatches = stopQuery.trim() ? entityRows.filter(item => item.name.toLowerCase().includes(stopQuery.trim().toLowerCase())) : entityRows;
   const visibleStops = showAllStops || stopQuery.trim() ? stopMatches : stopMatches.slice(0, STOP_LIMIT);
   const vehicleRows = Array.isArray(vehicles.data?.vehicles) ? vehicles.data.vehicles : [];
@@ -284,7 +320,7 @@ export default function ExplorePage({ user }) {
       <section className="panel map-panel">
         <div className="panel-heading"><h2>{t('interactiveMap')}</h2>{routeId && <RouteBullet mode={mode} id={routeId} label={routeShort} small />}</div>
         {!mapPath ? <p className="muted">{s.busMapHint}</p> : <ResourceState {...map} onRetry={map.reload}>
-          <TransitMap data={map.data} mode={mode} routeId={routeId} selectedId={selected?.id} onSelect={setSelected} vehicles={mode === 'bus' ? vehicleRows : []} labels={s} />
+          <TransitMap data={mapData} mode={mode} routeId={routeId} selectedId={selected?.id} onSelect={setSelected} vehicles={mode === 'bus' ? vehicleRows : []} labels={s} />
         </ResourceState>}
         {map.data && <p className="muted map-note">{s.mapHint}{mode === 'bus' && routeId ? ` · ${vehicles.error ? s.vehiclesUnavailable : vehicles.data ? s.vehicles(vehicleRows.length) : ''}` : ''}</p>}
       </section>
