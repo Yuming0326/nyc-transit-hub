@@ -12,8 +12,8 @@ export default function StationPage({ station }) {
   const [timetableOpen, setTimetableOpen] = useState(false);
   return <div className="station-stack">
     <ServiceAlerts {...alerts} />
-    <StationStatus station={station} />
     <ArrivalBoard key={station.id} {...arrivals} lastRefreshed={lastRefreshed} refreshing={alerts.loading} refresh={refresh} />
+    <StationStatus station={station} />
     <details className="panel timetable" onToggle={event => setTimetableOpen(event.currentTarget.open)}>
       <summary><strong>{t('fullTimetable')}</strong><span className="muted">{t('timetableNote')}</span></summary>
       {timetableOpen && <SchedulePanel station={station} />}
