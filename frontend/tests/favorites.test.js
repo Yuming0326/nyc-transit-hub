@@ -130,6 +130,10 @@ test('a canceled sign-in shows no error and a failed one shows its message', asy
   await page.flush();
   assert.ok(page.nodes().some(node => node.props.role === 'alert' && page.text(node).includes('blocked')));
   assert.equal(page.button('Sign in with Google').props.disabled, false, 'user can retry after a failure');
+  outcome = () => new Promise(() => {}); // popup closed but Firebase never reports it
+  page.button('Sign in with Google').props.onClick();
+  await page.flush();
+  assert.equal(page.button('Sign in with Google').props.disabled, false, 'an unanswered popup does not lock the button');
   page.dispose();
 });
 
