@@ -115,23 +115,29 @@ function StationAccess({ target, role }) {
   }, [id]);
   if (!id || data === undefined) return null;
   const items = data?.equipment || [];
-  const outages = items.filter(item => item.status === 'reported_outage');
-  const kind = item => (item.type === 'elevator' ? t('elevator') : t('escalator'));
-  // The MTA feed only reports outages, so equipment that is not listed as out is shown as "no reported outages".
-  const counts = ['elevator', 'escalator'].map(type => [type, items.filter(item => item.type === type).length]).filter(([, n]) => n)
-    .map(([type, n]) => `${n} ${t(n === 1 ? `${type}Unit` : `${type}Units`)}`).join(', ');
-  let summary = null;
-  let dot = 'state-unknown';
-  if (!data) summary = t('noElevatorInfo');
-  else if (!items.length) summary = t('noElevatorsHere');
-  else if (!outages.length) { dot = 'state-ok'; summary = `${t('noReportedOutages')} · ${counts}`; }
-  if (outages.length) dot = 'state-bad';
+  const out = item => item.status === 'reported_outage';
+  const elevators = items.filter(item => item.type === 'elevator');
+  const escalators = items.filter(item => item.type === 'escalator');
+  const brokenEscalators = escalators.filter(out);
+  const returnText = item => (item.return_to_service_at ? ` · ${t('estimatedReturn')} ${new Date(item.return_to_service_at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : '');
+  const row = (key, dot, content) => <li key={key}><span className={`state-dot ${dot}`} aria-hidden="true" /><span>{content}</span></li>;
+  const rows = [];
+  // The MTA feed only reports outages; equipment not listed as out is shown as "no reported outage".
+  if (!data) rows.push(row('none', 'state-unknown', t('noElevatorInfo')));
+  else if (!items.length) rows.push(row('none', 'state-unknown', t('noElevatorsHere')));
+  else {
+    if (!elevators.length) rows.push(row('no-elevator', 'state-unknown', t('noElevatorStepFree')));
+    else if (elevators.every(out)) rows.push(row('all-out', 'state-bad', <strong className="access-outage">{t('noWorkingElevator')}</strong>));
+    for (const item of elevators) rows.push(row(item.id, out(item) ? 'state-bad' : 'state-ok', out(item)
+      ? <span className="access-outage"><strong>{t('elevator')} {t('outOfService')}</strong> · {item.description}{returnText(item)}</span>
+      : <><strong>{t('elevator')}</strong> · {item.description}</>));
+    for (const item of brokenEscalators) rows.push(row(item.id, 'state-bad', <span className="access-outage"><strong>{t('escalator')} {t('outOfService')}</strong> · {item.description}{returnText(item)}</span>));
+    const fine = escalators.length - brokenEscalators.length;
+    if (fine) rows.push(row('escalators', 'state-ok', `${fine} ${t(fine === 1 ? 'escalatorUnit' : 'escalatorUnits')} · ${t('noReportedOutages').toLowerCase()}`));
+  }
   return <div className="leg-access">
-    <span className={`state-dot ${dot}`} aria-hidden="true" />
-    <div><span className="muted">♿ {t(role)} <Place target={target} />: </span>
-      {summary && <span>{summary}</span>}
-      {outages.map(item => <div key={item.id} className="access-outage"><strong>{kind(item)} {t('outOfService')}</strong> · {item.description}{item.return_to_service_at ? ` · ${t('estimatedReturn')} ${new Date(item.return_to_service_at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : ''}</div>)}
-    </div>
+    <span className="muted">♿ {t(role)} <Place target={target} /></span>
+    <ul>{rows}</ul>
   </div>;
 }
 
