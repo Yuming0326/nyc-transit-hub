@@ -15,6 +15,8 @@ export default function HomePage() {
   const [stationsError, setStationsError] = useState('');
   const [error, setError] = useState('');
   const [user, setUser] = useState(null);
+  // Until Firebase restores (or rules out) a saved session, don't show signed-out UI.
+  const [authReady, setAuthReady] = useState(!auth);
   const [favorites, setFavorites] = useState([]);
   const [favoritesLoading, setFavoritesLoading] = useState(false);
   const [favoritesError, setFavoritesError] = useState('');
@@ -52,7 +54,7 @@ export default function HomePage() {
       .finally(() => { if (!controller.signal.aborted) setStationsLoading(false); });
     return () => controller.abort();
   }, [stationRequest]);
-  useEffect(() => auth ? onAuthStateChanged(auth, setUser) : undefined, []);
+  useEffect(() => auth ? onAuthStateChanged(auth, next => { setUser(next); setAuthReady(true); }) : undefined, []);
   useEffect(() => {
     let active = true;
     setFavorites([]);
@@ -98,12 +100,12 @@ export default function HomePage() {
     unknown: { label: 'Backend mode unavailable', className: 'status-offline' },
     loading: { label: 'Checking backend…', className: 'status-pending' },
   }[transitMode];
-  return <><header><div><p className="eyebrow">YOUR CITY, CONNECTED</p><h1>NYC Transit Hub<span className="dot">.</span></h1><p>Find your station. Plan your next move.</p></div>{auth && <button disabled={busy} onClick={() => act(user ? logOut : logIn)}>{user ? 'Sign out' : 'Sign in with Google'}</button>}</header>
+  return <><header><div><p className="eyebrow">YOUR CITY, CONNECTED</p><h1>NYC Transit Hub<span className="dot">.</span></h1><p>Find your station. Plan your next move.</p></div>{auth && <button disabled={busy || !authReady} onClick={() => act(user ? logOut : logIn)}>{!authReady ? 'Checking sign-in…' : user ? 'Sign out' : 'Sign in with Google'}</button>}</header>
     <div className={`notice status-banner ${status.className}`} role="status"><span className="status-dot" aria-hidden="true" /><strong>{status.label}</strong></div>
     {error && <p className="error" role="alert">{error}</p>}
     <main><aside>
     <section className="panel"><h2>Saved stations</h2>
-      {!auth ? <p>Add Firebase configuration to enable sign-in and favorites.</p> : !user ? <p>Sign in to save your stations.</p> : <>
+      {!auth ? <p>Add Firebase configuration to enable sign-in and favorites.</p> : !authReady ? <p role="status">Checking sign-in…</p> : !user ? <p>Sign in to save your stations.</p> : <>
         {station && <p>Selected station: <strong>{station.name}</strong></p>}
         <button type="button" disabled={busy || favoritesLoading || Boolean(favoritesError) || !station || stationsLoading || Boolean(stationsError)} onClick={toggleFavorite}>{busy ? 'Updating…' : saved ? 'Remove current station' : 'Save current station'}</button>
         {favoritesLoading && <p role="status">Loading saved stations…</p>}

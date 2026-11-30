@@ -177,10 +177,10 @@ of this backend delivery, and no full browser-flow pass is claimed by this check
 
 ## Backend deployment handoff (coordinate with Yuming)
 
-Reuse the existing Render service/Firebase project. The November 24 deployment
-document records `setup/shared-setup` and Auto-Deploy off; do not assume merging
-main deploys these features. The operator must choose the intended merged
-revision/branch and redeploy. No Render dashboard setting was changed here.
+Reuse the existing Render service/Firebase project. Update (November 30): Render
+now deploys `main` with Auto-Deploy off, and the hosted backend serves these
+endpoints. Schedule data on Render is handled by the B22 build command in
+[deployment](deployment.md#b22-schedule-data-on-render).
 
 1. Install current backend requirements (including tzdata).
 2. Retain `TRANSIT_MODE=live`, the existing backend-only Firebase credentials,

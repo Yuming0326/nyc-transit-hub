@@ -270,6 +270,25 @@ def test_certificate_outage_is_503_not_invalid_user(setup, monkeypatch):
     assert call(app,'GET','/api/v2/favorites').status_code == 503
 
 
+@pytest.mark.parametrize('name', ['UnavailableError', 'DeadlineExceededError'])
+def test_revocation_check_outage_is_503_not_signed_out(setup, monkeypatch, name):
+    from firebase_admin import auth, exceptions
+    app, _ = setup
+    def fail(*args, **kwargs):
+        raise getattr(exceptions, name)('test Firebase Auth outage')
+    monkeypatch.setattr(auth,'verify_id_token',fail)
+    assert call(app,'GET','/api/v2/favorites').status_code == 503
+
+
+def test_revoked_or_disabled_token_is_401(setup, monkeypatch):
+    from firebase_admin import auth
+    app, _ = setup
+    def fail(*args, **kwargs):
+        raise auth.RevokedIdTokenError('test revoked')
+    monkeypatch.setattr(auth,'verify_id_token',fail)
+    assert call(app,'GET','/api/v2/favorites').status_code == 401
+
+
 def test_selectors_never_cross_product_or_broaden_stop_subscriptions(setup):
     app, _ = setup
     from app.services.alert_matching import matches, revision
