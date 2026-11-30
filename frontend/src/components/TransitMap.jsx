@@ -3,7 +3,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { lineOf, routeColor } from '../services/routeColors';
 
-// OpenStreetMap street tiles (no API key). explore.css greys them out so the colored lines stand out.
+// OpenStreetMap street tiles (no API key). explore.css softens them a little so the colored lines stand out.
 const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 const NYC_CENTER = [40.7128, -73.95];
@@ -29,8 +29,16 @@ export default function TransitMap({ data, mode = 'subway', routeId = '', select
     const map = L.map(containerRef.current, { center: NYC_CENTER, zoom: 11, minZoom: 9, maxZoom: 18, zoomControl: false });
     L.control.zoom({ position: 'topright', zoomInTitle: labels.zoomIn || 'Zoom in', zoomOutTitle: labels.zoomOut || 'Zoom out' }).addTo(map);
     L.tileLayer(TILE_URL, { attribution: ATTRIBUTION, maxZoom: 19 }).addTo(map);
-    layersRef.current = { lines: L.layerGroup().addTo(map), points: L.layerGroup().addTo(map), vehicles: L.layerGroup().addTo(map), focus: null };
+    layersRef.current = { lines: L.layerGroup().addTo(map), points: L.layerGroup().addTo(map), selected: L.layerGroup().addTo(map), vehicles: L.layerGroup().addTo(map), focus: null, autoHide: false };
     mapRef.current = map;
+    // On the whole-network view, station dots would cover the lines; show them once zoomed in.
+    map.on('zoomend', () => {
+      const layers = layersRef.current;
+      if (!layers) return;
+      const show = !layers.autoHide || map.getZoom() >= 13;
+      if (show && !map.hasLayer(layers.points)) layers.points.addTo(map);
+      if (!show && map.hasLayer(layers.points)) map.removeLayer(layers.points);
+    });
     // The panel can change size after mount (fonts, layout); keep tiles filling it.
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => map.invalidateSize());
     observer?.observe(containerRef.current);
@@ -74,6 +82,8 @@ export default function TransitMap({ data, mode = 'subway', routeId = '', select
     const layers = layersRef.current;
     if (!layers) return;
     layers.points.clearLayers();
+    layers.selected.clearLayers();
+    layers.autoHide = !highlighting && mode === 'subway';
     const entities = [...(data?.stations || []), ...(data?.stops || [])].filter(hasCoordinates);
     const shown = highlighting ? entities.filter(item => item.routes?.some(route => lineOf(route) === lineOf(routeId))) : entities;
     for (const entity of shown) {
@@ -84,8 +94,9 @@ export default function TransitMap({ data, mode = 'subway', routeId = '', select
       });
       marker.bindTooltip(escapeHtml(entity.name), { direction: 'right', offset: [8, 0], permanent: isSelected, className: isSelected ? 'map-tooltip selected' : 'map-tooltip' });
       marker.on('click', () => onSelectRef.current?.(entity));
-      marker.addTo(layers.points);
+      marker.addTo(isSelected ? layers.selected : layers.points);
     }
+    mapRef.current?.fire('zoomend');
   }, [data, mode, routeId, highlighting, selectedId]);
 
   // Keep the chosen station in view when it is picked from the list.

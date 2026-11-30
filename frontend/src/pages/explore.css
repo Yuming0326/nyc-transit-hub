@@ -71,4 +71,4 @@
   .line-grid{grid-template-columns:repeat(auto-fill,minmax(40px,1fr))}
 }
 .map-leaflet .leaflet-control-attribution{font-size:10px}
-.map-leaflet .leaflet-tile-pane{filter:grayscale(1) brightness(1.06) contrast(.85)}
+.map-leaflet .leaflet-tile-pane{filter:saturate(.75) brightness(1.03)}
