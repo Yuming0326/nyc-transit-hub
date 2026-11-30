@@ -5,6 +5,7 @@ import { stationLines } from '../services/lines';
 import { useSavedItems } from '../hooks/useSavedItems';
 import { rememberTargetName, useTargetLabel } from '../hooks/useTargetLabel';
 import { targetKey } from '../services/targets';
+import { auth, logIn } from '../services/firebase';
 import { useApiResource } from '../hooks/useApiResource';
 import { BUS_GROUPS, busGroup, busShortName, lineOf, routeColor } from '../services/routeColors';
 import { useI18n } from '../i18n';
@@ -19,7 +20,7 @@ const STRINGS = {
     alerts: count => `${count} service alert${count === 1 ? '' : 's'}`, noAlerts: 'No active alerts on this route', alertsUnavailable: 'Alerts are unavailable right now. Check mta.info before you travel.', checkingAlerts: 'Checking alerts…',
     nextDepartures: 'Next departures', now: 'Now', min: 'min', refreshesEvery: 'Refreshes every 30 s', updated: 'Updated', otherLines: 'Show all lines here', thisLine: 'Only this line', noArrivals: 'No upcoming arrivals reported.', directionUnknown: 'Other direction',
     mapHint: 'Scroll or use + and − to zoom, drag to move. Tap a station for arrivals.', busMapHint: 'Pick a bus route to see it on the map.', vehicles: count => `${count} bus${count === 1 ? '' : 'es'} on the road`, vehiclesUnavailable: 'Live bus positions unavailable', zoomIn: 'Zoom in', zoomOut: 'Zoom out', resetView: 'Fit route', bus: 'Bus',
-    saved: 'Saved', signInToSave: 'Sign in to save routes and stops.', close: 'Close',
+    saved: 'Saved', savedStops: 'Saved stops', savedLines: 'Saved lines', noSavedLines: 'Tap ☆ Save on a line to keep it here.', signIn: 'Sign in', signInToSaveLines: 'to save lines here.', signInToSave: 'Sign in to save routes and stops.', close: 'Close',
   },
   zh: {
     allRoutes: '全部线路', pickLine: '选择线路', findBusRoute: '查找公交线路', all: '全部', manhattan: '曼哈顿', bronx: '布朗克斯', brooklyn: '布鲁克林', queens: '皇后区', statenIsland: '史泰登岛', express: '快线', other: '其他',
@@ -28,7 +29,7 @@ const STRINGS = {
     alerts: count => `${count} 条服务提醒`, noAlerts: '这条线路目前没有服务提醒', alertsUnavailable: '暂时无法获取服务提醒，出行前请查看 mta.info。', checkingAlerts: '正在检查提醒…',
     nextDepartures: '即将到站', now: '即将', min: '分钟', refreshesEvery: '每 30 秒刷新', updated: '更新于', otherLines: '显示本站所有线路', thisLine: '只看这条线路', noArrivals: '暂无到站信息。', directionUnknown: '其他方向',
     mapHint: '滚动或使用 + / − 缩放，拖动以移动。点击车站查看到站。', busMapHint: '选择一条公交线路后在地图上显示。', vehicles: count => `${count} 辆公交运行中`, vehiclesUnavailable: '暂无实时车辆位置', zoomIn: '放大', zoomOut: '缩小', resetView: '适应线路', bus: '公交',
-    saved: '收藏', signInToSave: '登录后可收藏线路和站点。', close: '关闭',
+    saved: '收藏', savedStops: '收藏的站点', savedLines: '收藏的线路', noSavedLines: '在线路页点击 ☆ 收藏，它会出现在这里。', signIn: '登录', signInToSaveLines: '后可在这里收藏线路。', signInToSave: '登录后可收藏线路和站点。', close: '关闭',
   },
 };
 
@@ -188,9 +189,14 @@ export default function ExplorePage({ user }) {
   const routeLabel = routeName ? `${routeShort} · ${routeName}` : routeShort;
   const routeTarget = routeId ? { mode, type: 'route', id: routeId } : null;
   const stopTarget = mode === 'bus' && selected ? { mode: 'bus', type: 'stop', id: selected.id } : null;
-  const savedRows = saved.items.filter(item => !(item.target.mode === 'subway' && item.target.type === 'station'));
+  // Saved stops get their own panel; saved lines sit at the top of "Pick a line".
+  const savedRows = saved.items.filter(item => item.target.type === 'stop');
+  const savedLines = saved.items.filter(item => item.target.type === 'route' && item.target.mode === mode);
+  function signIn() { logIn().catch(() => {}); }
   function saveControl(target, label, large = false) {
-    if (!target || !user) return null;
+    if (!target) return null;
+    // Signed out: the star still shows and starts sign-in, so saving is discoverable.
+    if (!user) return auth && large ? <button type="button" className="star-button large" title={s.signInToSave} onClick={signIn}><span aria-hidden="true">☆</span><span className="star-label">{t('save')}</span></button> : null;
     const isSaved = saved.isSaved(target);
     const busy = saved.pendingKey === targetKey(target);
     return <button type="button" className={`star-button${large ? ' large' : ''}${isSaved ? ' is-saved' : ''}`} aria-pressed={isSaved} aria-busy={busy} aria-label={`${isSaved ? t('removeSaved') : t('save')}: ${label}`} disabled={saved.loading || Boolean(saved.error) || Boolean(saved.pendingKey)} onClick={() => { rememberTargetName(target, label); saved.toggle(target); }}>
@@ -202,7 +208,7 @@ export default function ExplorePage({ user }) {
   return <div className="dash explore">
     <div className="dash-side explore-side">
       {user && (savedRows.length > 0 || saved.error || saved.actionError) && <section className="panel list-panel" aria-labelledby="explore-saved">
-        <h2 id="explore-saved">{s.saved}</h2>
+        <h2 id="explore-saved">{s.savedStops}</h2>
         {saved.error ? <div className="state-message"><p className="error" role="alert">{saved.error}</p><button type="button" onClick={saved.reload}>{t('retry')}</button></div>
           : <div className="chips saved-chips">{savedRows.map(item => <SavedChip key={item.id} item={item} onOpen={openSaved} />)}</div>}
         {saved.actionError && <p className="error" role="alert">{saved.actionError}</p>}
@@ -210,6 +216,19 @@ export default function ExplorePage({ user }) {
 
       <section className="panel list-panel">
         <div className="chips mode-chips" role="group" aria-label={t('transitMode')}>{['subway', 'bus'].map(value => <button type="button" key={value} className="chip" aria-pressed={mode === value} onClick={() => changeMode(value)}>{t(value)}</button>)}</div>
+
+        {!routeId && auth && <div className="saved-lines" aria-labelledby="saved-lines-heading">
+          <h2 id="saved-lines-heading"><span aria-hidden="true" className="star">★</span> {s.savedLines}</h2>
+          {!user ? <p className="muted"><button type="button" className="link-button inline" onClick={signIn}>{s.signIn}</button> {s.signInToSaveLines}</p>
+            : saved.loading ? <p className="muted" role="status">{t('loading')}</p>
+            : !savedLines.length ? <p className="muted">{s.noSavedLines}</p>
+            : mode === 'subway'
+              ? <div className="line-grid">{savedLines.map(item => <button type="button" key={item.id} className="line-button" onClick={() => chooseRoute(item.target.id)} aria-label={item.target.id} title={routeRows.find(route => route.id === item.target.id)?.name}><RouteBullet mode="subway" id={item.target.id} /></button>)}</div>
+              : <ul className="row-list">{savedLines.map(item => { const route = routeRows.find(row => row.id === item.target.id); return <li key={item.id} className="row-item"><button type="button" className="row-main" onClick={() => chooseRoute(item.target.id)}>
+                  <span className="row-text"><strong>{route?.name || busShortName(item.target.id)}</strong></span>
+                  <RouteBullet mode="bus" id={item.target.id} label={route?.short_name} small />
+                </button></li>; })}</ul>}
+        </div>}
 
         {!routeId && mode === 'subway' && <>
           <h2>{s.pickLine}</h2>
@@ -258,7 +277,6 @@ export default function ExplorePage({ user }) {
             {!stopQuery.trim() && entityRows.length > STOP_LIMIT && <button type="button" className="link-button" onClick={() => setShowAllStops(value => !value)}>{showAllStops ? s.showFewer : s.showAll(entityRows.length)}</button>}
           </ResourceState>
         </>}
-        {!user && <p className="muted small-note">☆ {s.signInToSave}</p>}
       </section>
     </div>
 

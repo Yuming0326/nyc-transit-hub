@@ -72,3 +72,7 @@
 }
 .map-leaflet .leaflet-control-attribution{font-size:10px}
 .map-leaflet .leaflet-tile-pane{filter:saturate(.75) brightness(1.03)}
+.saved-lines{border-bottom:1px solid #edf1f3;padding-bottom:12px;margin-bottom:14px}
+.saved-lines h2 .star{color:#d9a400}
+.saved-lines p{margin:0}
+.link-button.inline{padding:0;font-weight:700;text-decoration:underline}
