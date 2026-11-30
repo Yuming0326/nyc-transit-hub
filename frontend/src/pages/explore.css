@@ -77,3 +77,6 @@
 .saved-lines p{margin:0}
 .link-button.inline{padding:0;font-weight:700;text-decoration:underline}
 .stop-list{position:relative;max-height:330px;overflow-y:auto;overscroll-behavior:contain;margin-right:-6px;padding-right:6px}
+.route-link{border:0;padding:0;background:transparent;border-radius:999px;line-height:0}
+.route-link:hover:not(:disabled){background:transparent;transform:scale(1.08)}
+.open-dashboard{margin-top:10px;padding-left:0;font-weight:600}

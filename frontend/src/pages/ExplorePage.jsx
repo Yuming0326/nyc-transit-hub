@@ -146,7 +146,7 @@ function useArrivals(paths) {
   return { ...state, reload: load };
 }
 
-export default function ExplorePage({ user }) {
+export default function ExplorePage({ user, openTarget, stationPanel }) {
   const { t, language } = useI18n();
   const s = STRINGS[language] || STRINGS.en;
   const saved = useSavedItems(user);
@@ -165,7 +165,9 @@ export default function ExplorePage({ user }) {
   const map = useApiResource(mapPath, { enabled: Boolean(mapPath) });
   const vehicles = useApiResource(mode === 'bus' && routeId ? `/bus/vehicles?route_id=${encodeURIComponent(routeId)}` : null, { enabled: mode === 'bus' && Boolean(routeId) });
   const alerts = useApiResource(routeId ? `/transit/alerts?mode=${mode}&route_id=${encodeURIComponent(routeId)}` : null, { enabled: Boolean(routeId) });
-  const arrivalPaths = !selected ? [] : mode === 'bus'
+  // Subway stations use the dashboard's shared station view (stationPanel), which loads its own arrivals.
+  const sharedStation = mode === 'subway' && Boolean(selected) && Boolean(stationPanel);
+  const arrivalPaths = !selected || sharedStation ? [] : mode === 'bus'
     ? [`/bus/stops/${encodeURIComponent(selected.id)}/arrivals${routeId ? `?route_id=${encodeURIComponent(routeId)}` : ''}`]
     : (selected.memberIds?.length ? selected.memberIds : [selected.id]).map(id => `/stations/${encodeURIComponent(id)}/arrivals`);
   const arrivals = useArrivals(arrivalPaths);
@@ -216,6 +218,12 @@ export default function ExplorePage({ user }) {
 
   function resetRoute() { setRouteId(''); setSelected(null); setStopQuery(''); }
   function changeMode(next) { if (next === mode) return; setMode(next); resetRoute(); setQuery(''); setBusFilter(''); }
+  // A line bullet on the shared station view (dashboard or here) opens that line, keeping the station.
+  useEffect(() => {
+    if (!openTarget) return;
+    setMode(openTarget.mode); setRouteId(openTarget.routeId || ''); setQuery(''); setBusFilter(''); setStopQuery('');
+    setSelected(openTarget.stationId ? { id: primaryId(openTarget.stationId) } : null);
+  }, [openTarget]);
   function chooseRoute(id) { setRouteId(id); setSelected(null); setStopQuery(''); }
   function openSaved(target, data) {
     setMode(target.mode); setQuery(''); setStopQuery('');
@@ -331,7 +339,8 @@ export default function ExplorePage({ user }) {
         {map.data && <p className="muted map-note">{s.mapHint}{mode === 'bus' && routeId ? ` · ${vehicles.error ? s.vehiclesUnavailable : vehicles.data ? s.vehicles(vehicleRows.length) : ''}` : ''}</p>}
       </section>
 
-      {selected && <section className="panel arrivals-panel" aria-live="polite">
+      {sharedStation && <div className="station-stack shared-station">{stationPanel(selected.id, () => setSelected(null))}</div>}
+      {selected && !sharedStation && <section className="panel arrivals-panel" aria-live="polite">
         <div className="panel-heading">
           <div><h2>{selected.name}</h2>{selectedLines.length > 0 && <span className="bullets station-lines">{selectedLines.map(route => <span key={route} className="route small" data-route={route}>{route}</span>)}</span>}</div>
           <div className="heading-actions">{saveControl(stopTarget, selected.name)}<button type="button" className="icon-button" aria-label={s.close} onClick={() => setSelected(null)}><span aria-hidden="true">✕</span></button></div>

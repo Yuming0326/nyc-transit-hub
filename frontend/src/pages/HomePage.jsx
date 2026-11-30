@@ -86,6 +86,33 @@ export default function HomePage() {
       if (auth.currentUser?.uid === owner) setFavorites(previous => isSaved ? previous.filter(item => !matching.includes(item.station_id)) : [...previous, { station_id: stationId }]);
     } catch (error) { if (auth.currentUser?.uid === owner) setFavoritesError(error.message); } finally { setBusy(false); }
   }
+  // Explore and the dashboard share one station view; line bullets open that line on Explore.
+  const [exploreTarget, setExploreTarget] = useState(null);
+  function openLine(routeId, stationId) {
+    setExploreTarget({ mode: 'subway', routeId, stationId: stationId ? primaryId(stationId) : null, at: Date.now() });
+    setActivePage('explore');
+  }
+  function openOnDashboard(stationId) {
+    setSelected(primaryId(stationId)); setQuery(''); setActivePage('dashboard');
+  }
+  function renderStationPanel(value, { inExplore = false, onClose } = {}) {
+    const isSaved = favorites.some(item => primaryId(item.station_id) === value.id);
+    const lines = stationLines(value.routes);
+    return <>
+      <section className="panel station-header">
+        <div><p className="eyebrow">{t('subwayStation')}</p><h2 id={inExplore ? undefined : 'station-title'} className="station-title" tabIndex={-1}>{value.name}</h2>
+          <div className="bullets" aria-label={`Lines ${lines.join(', ')}`}>{lines.map(route => <button type="button" key={route} className="route-link" title={t('openLineInExplore')} aria-label={`${t('openLineInExplore')}: ${route}`} onClick={() => openLine(route, value.id)}><span className="route" data-route={route} aria-hidden="true">{route}</span></button>)}</div>
+          {inExplore && <button type="button" className="link-button open-dashboard" onClick={() => openOnDashboard(value.id)}>{t('openOnDashboard')} →</button>}
+        </div>
+        <div className="header-buttons">{auth && <button type="button" className={`star-button large${isSaved ? ' is-saved' : ''}`} aria-pressed={isSaved} aria-label={isSaved ? t('removeSavedStation') : t('saveStation')} title={!user ? t('signInToSaveStations') : undefined} aria-busy={busy} disabled={authLoading || (Boolean(user) && (favoritesLoading || Boolean(favoritesError)))} onClick={() => (user ? toggleFavorite(value.id) : changeAuth())}><span aria-hidden="true">{isSaved ? '★' : '☆'}</span><span className="star-label">{busy ? t('updating') : isSaved ? t('saved') : t('save')}</span></button>}{user && <SubscribeToggle user={user} station={value} />}{onClose && <button type="button" className="icon-button" aria-label={t('close')} onClick={onClose}><span aria-hidden="true">✕</span></button>}</div>
+      </section>
+      <StationPage key={value.id} station={value} />
+    </>;
+  }
+  function explorePanel(stationId, onClose) {
+    const value = stations.find(item => item.id === primaryId(stationId));
+    return value ? renderStationPanel(value, { inExplore: true, onClose }) : null;
+  }
   function pickStation(stationId) {
     setSelected(primaryId(stationId)); setQuery('');
     // The clicked result disappears with the cleared search, so move focus to the station heading.
@@ -104,7 +131,7 @@ export default function HomePage() {
   return <div className="app-shell"><a className="skip-link" href="#main-content">Skip to content</a>
     <header className="topbar">
       <h1 className="brand">{t('appName')}<span className="dot">.</span></h1>
-      <nav className="main-nav" aria-label="Main navigation">{pages.map(([id, label]) => <button type="button" key={id} aria-current={activePage === id ? 'page' : undefined} onClick={() => setActivePage(id)}>{label}</button>)}</nav>
+      <nav className="main-nav" aria-label="Main navigation">{pages.map(([id, label]) => <button type="button" key={id} aria-current={activePage === id ? 'page' : undefined} onClick={() => { if (id === 'explore') setExploreTarget(null); setActivePage(id); }}>{label}</button>)}</nav>
       <div className="header-actions">
         <label className="icon-select" title={t('language')}><span aria-hidden="true">🌐</span><span className="visually-hidden">{t('language')}</span><select id="language" value={language} onChange={event => setLanguage(event.target.value)}><option value="en">EN</option><option value="zh">中文</option></select></label>
         {user && <NotificationBell user={user} />}
@@ -137,14 +164,10 @@ export default function HomePage() {
         </aside>
         <div className="dash-main">
           {stationsLoading ? <section className="panel"><p role="status">{t('loading')}</p></section> : stationsError ? null : station ? <>
-            <section className="panel station-header">
-              <div><p className="eyebrow">{t('subwayStation')}</p><h2 id="station-title" className="station-title" tabIndex={-1}>{station.name}</h2><div className="bullets" aria-label={`Lines ${stationLines(station.routes).join(', ')}`}>{stationLines(station.routes).map(route => <span key={route} className="route" data-route={route} aria-hidden="true">{route}</span>)}</div></div>
-              <div className="header-buttons">{auth && <button type="button" className={`star-button large${saved ? ' is-saved' : ''}`} aria-pressed={saved} aria-label={saved ? t('removeSavedStation') : t('saveStation')} title={!user ? t('signInToSaveStations') : undefined} aria-busy={busy} disabled={authLoading || (Boolean(user) && (favoritesLoading || Boolean(favoritesError)))} onClick={() => (user ? toggleFavorite(station.id) : changeAuth())}><span aria-hidden="true">{saved ? '★' : '☆'}</span><span className="star-label">{busy ? t('updating') : saved ? t('saved') : t('save')}</span></button>}{user && <SubscribeToggle user={user} station={station} />}</div>
-            </section>
-            <StationPage key={station.id} station={station} />
+            {renderStationPanel(station)}
           </> : <p>No stations are available.</p>}
         </div>
       </div>}
-      {activePage === 'explore' && <ExplorePage user={user} />}{activePage === 'planner' && <PlannerPage />}
+      {activePage === 'explore' && <ExplorePage user={user} openTarget={exploreTarget} stationPanel={explorePanel} />}{activePage === 'planner' && <PlannerPage />}
     </main></div>;
 }
