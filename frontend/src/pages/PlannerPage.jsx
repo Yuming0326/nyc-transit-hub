@@ -3,7 +3,7 @@ import { api } from '../services/api';
 import ResourceState from '../components/ResourceState';
 import { rememberTargetName, useTargetLabel } from '../hooks/useTargetLabel';
 import { useI18n } from '../i18n';
-import { stationLines } from '../components/StationSearch';
+import { lineLabel, stationLines } from '../services/lines';
 
 const Bullets = ({ routes }) => <span className="bullets" aria-hidden="true">{stationLines(routes).map(route => <span key={route} className="route small" data-route={route}>{route}</span>)}</span>;
 
@@ -98,9 +98,9 @@ function Place({ target }) {
 function Leg({ leg }) {
   const { t } = useI18n();
   const walk = leg.mode === 'walk';
-  const badge = walk ? <span className="route walk" aria-hidden="true">🚶</span> : <span className={`route${leg.mode === 'bus' ? ' bus' : ''}`} data-route={leg.mode === 'bus' ? undefined : leg.route_id}>{leg.route_id}</span>;
+  const badge = walk ? <span className="route walk" aria-hidden="true">🚶</span> : <span className={`route${leg.mode === 'bus' ? ' bus' : ''}`} data-route={leg.mode === 'bus' ? undefined : lineLabel(leg.route_id)}>{leg.mode === 'bus' ? leg.route_id : lineLabel(leg.route_id)}</span>;
   return <li>{badge}<div>
-    <strong>{walk ? <>{t('walkTo')} <Place target={leg.to} /></> : <>{t(leg.mode === 'bus' ? 'takeBus' : 'takeSubway')} {leg.route_id}</>}</strong>
+    <strong>{walk ? <>{t('walkTo')} <Place target={leg.to} /></> : <>{t(leg.mode === 'bus' ? 'takeBus' : 'takeSubway')} {leg.mode === 'bus' ? leg.route_id : lineLabel(leg.route_id)}</>}</strong>
     <small>{walk ? `${minutes(leg.duration_seconds)} min` : <>{clock(leg.departure_time)} <Place target={leg.from} /> → {clock(leg.arrival_time)} <Place target={leg.to} />{Array.isArray(leg.stop_ids) && leg.stop_ids.length > 1 ? ` · ${leg.stop_ids.length - 1} ${t('stops')}` : ''}</>}</small>
   </div></li>;
 }

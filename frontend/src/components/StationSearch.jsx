@@ -1,10 +1,11 @@
 import React from 'react';
 import { useI18n } from '../i18n';
+import { stationLines } from '../services/lines';
+
+export { stationLines };
 
 const MAX_RESULTS = 8;
 
-// Express variants (FX = diamond F, 6X, 7X) share the local line's bullet on station lists.
-export const stationLines = routes => [...new Set((routes || []).map(route => /^[0-9A-Z]X$/.test(route) ? route[0] : route))];
 
 export function StationRow({ station, selected, onSelect, meta }) {
   return <button type="button" className="row-main" aria-pressed={selected} onClick={() => onSelect(station.id)}>

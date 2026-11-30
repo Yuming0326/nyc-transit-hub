@@ -1,6 +1,8 @@
 import React from 'react';
 
 const LIMIT = 10;
+// Express variants (FX = diamond F, 6X, 7X) are shown as the regular line.
+const line = id => (/^[0-9A-Z]X$/.test(id || '') ? id[0] : id);
 
 function formatRefreshedAt(value) {
   if (!value) return 'time unavailable';
@@ -36,11 +38,11 @@ export default function ArrivalBoard({ data, error, loading, lastRefreshed, refr
   const upcoming = (data?.arrivals ?? [])
     .filter(arrival => !(Date.parse(arrival.arrival_time) <= now))
     .sort((a, b) => sortTime(a.arrival_time) - sortTime(b.arrival_time));
-  const routes = [...new Set(upcoming.map(item => item.route_id).filter(Boolean))].sort();
+  const routes = [...new Set(upcoming.map(item => line(item.route_id)).filter(Boolean))].sort();
   const directions = [...new Set(upcoming.map(item => item.direction).filter(Boolean))];
   const activeRoute = routes.includes(route) ? route : '';
   const activeDirection = directions.includes(direction) ? direction : '';
-  const matching = upcoming.filter(item => (!activeRoute || item.route_id === activeRoute) && (!activeDirection || item.direction === activeDirection));
+  const matching = upcoming.filter(item => (!activeRoute || line(item.route_id) === activeRoute) && (!activeDirection || item.direction === activeDirection));
   const arrivals = matching.slice(0, LIMIT);
   const sourceLabel = data?.source === 'mta' ? 'Live MTA data' : data?.source === 'demo' ? 'Demo data' : '';
   const sourceClass = data?.source === 'mta' ? 'source-live' : 'source-demo';
@@ -51,7 +53,7 @@ export default function ArrivalBoard({ data, error, loading, lastRefreshed, refr
     {data && <>
       {routes.length > 1 && <Chips label="Filter by line" value={activeRoute} options={routes} onChange={setRoute} render={item => <span className="route small" data-route={item}>{item}</span>} />}
       {directions.length > 1 && <Chips label="Filter by direction" value={activeDirection} options={directions} onChange={setDirection} />}
-      <ol className="arrivals">{arrivals.map(arrival => <li className="arrival" key={arrival.id}><span className="route" data-route={arrival.route_id}>{arrival.route_id}</span><div><strong>{arrival.destination}</strong><small>{arrival.direction}</small></div><span className="eta"><b>{minutesAway(arrival.arrival_time)}</b><small>{clock(arrival.arrival_time)}</small></span></li>)}</ol>
+      <ol className="arrivals">{arrivals.map(arrival => <li className="arrival" key={arrival.id}><span className="route" data-route={line(arrival.route_id)}>{line(arrival.route_id)}</span><div><strong>{arrival.destination}</strong><small>{arrival.direction}</small></div><span className="eta"><b>{minutesAway(arrival.arrival_time)}</b><small>{clock(arrival.arrival_time)}</small></span></li>)}</ol>
       {!upcoming.length && <p>{error ? 'No upcoming arrivals in the last successful response.' : 'No upcoming arrivals.'}</p>}
       {upcoming.length > 0 && !matching.length && <p>No upcoming trains match this filter.</p>}
       {matching.length > LIMIT && <p className="muted">Showing the next {LIMIT} of {matching.length} predicted trains.</p>}
