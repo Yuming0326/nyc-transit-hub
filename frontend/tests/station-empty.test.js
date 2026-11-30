@@ -71,3 +71,23 @@ test('successful empty refresh clears populated results and recovers from errors
     page.response.kind = 'empty'; await page.refresh(); assertEmpty(page);
   } finally { page.dispose(); }
 });
+
+test('arrival board shows only the next 10 trains, soonest first, with line filters', () => {
+  const arrivals = Array.from({ length: 15 }, (_, index) => ({ id: `t${index}`, route_id: index % 2 ? 'Q' : 'R', destination: `Dest ${14 - index}`, direction: index % 3 ? 'Uptown' : 'Downtown', arrival_time: new Date(Date.UTC(2099, 0, 1, 0, 14 - index)).toISOString() }));
+  const html = renderToStaticMarkup(React.createElement(ArrivalBoard, { data: { source: 'mta', arrivals }, error: '', loading: false }));
+  assert.equal((html.match(/class="arrival"/g) || []).length, 10);
+  assert.match(html, /Showing the next 10 of 15 predicted trains/);
+  assert.ok(html.indexOf('Dest 0') < html.indexOf('Dest 9'), 'sorted by arrival time');
+  assert.doesNotMatch(html, /Dest 10|Dest 14/);
+  assert.match(html, /aria-label="Filter by line"/);
+  assert.match(html, /aria-label="Filter by direction"/);
+});
+
+test('express variants like FX are shown and filtered as the regular line', () => {
+  const arrivals = [{ id: 'a', route_id: 'F', destination: 'Coney Island', direction: 'Downtown', arrival_time: '2099-01-01T00:01:00Z' }, { id: 'b', route_id: 'FX', destination: 'Coney Island', direction: 'Downtown', arrival_time: '2099-01-01T00:02:00Z' }, { id: 'c', route_id: 'A', destination: 'Far Rockaway', direction: 'Downtown', arrival_time: '2099-01-01T00:03:00Z' }];
+  const html = renderToStaticMarkup(React.createElement(ArrivalBoard, { data: { source: 'mta', arrivals }, error: '', loading: false }));
+  assert.doesNotMatch(html, />FX</);
+  assert.equal((html.match(/data-route="F"/g) || []).length, 3, 'two arrivals plus one F filter chip');
+  const alerts = renderToStaticMarkup(React.createElement(ServiceAlerts, { data: { alerts: [{ id: 'x', header: 'F delays', route_ids: ['F', 'FX'] }] } }));
+  assert.match(alerts, /Routes: F</);
+});

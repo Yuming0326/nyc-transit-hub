@@ -22,7 +22,7 @@ sign-out and reload checks across final screens remain joint frontend checks.
 B23 and final closure require deploying the merged revision and verifying the
 hosted flows. A local verification is not described as a deployed pass.
 
-**B22 verified blocker:** all seven pinned official ZIP checksums matched and
+**Resolved Nov 30 (PR #6):** the mismatch below came from SQLite/zlib versions; a rebuild on the original toolchain reproduced the reviewed hash, and the Render build now uses `--rebuild-verified` (see deployment.md). Original note — **B22 verified blocker:** all seven pinned official ZIP checksums matched and
 the databases regenerated, but rebuilt `b.sqlite.gz` failed the reviewed binary
 artifact checksum. Publication stopped before touching the runtime files or
 tracked manifest. The cause is not established. The original reviewed `.sqlite.gz`
