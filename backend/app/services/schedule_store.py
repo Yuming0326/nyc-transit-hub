@@ -25,7 +25,8 @@ class ScheduleUnavailable(RuntimeError):
 
 class ScheduleStore:
     def __init__(self, directory=None):
-        self.directory = Path(directory or os.getenv('SCHEDULE_DIR') or DEFAULT_DIR)
+        # Absolute, so relative --dir/--output/SCHEDULE_DIR values work with sqlite file URIs.
+        self.directory = Path(directory or os.getenv('SCHEDULE_DIR') or DEFAULT_DIR).resolve()
         self._manifest, self._paths, self._lock = None, {}, Lock()
 
     @property

@@ -120,3 +120,25 @@ def test_rebuild_verified_refuses_tracked_directory(tmp_path, monkeypatch):
     monkeypatch.setattr(deployment, 'MANIFEST', tracked)
     with pytest.raises(ValueError):
         deployment.rebuild_verified(tmp_path/'zips', tmp_path)
+
+
+def test_store_accepts_relative_directory(tmp_path, monkeypatch):
+    """Render's build passes --output var/schedules; sqlite file URIs need absolute paths."""
+    import gzip, sqlite3
+    from contextlib import closing
+    from app.services.schedule_store import ScheduleStore
+    database = tmp_path/'plain.sqlite'
+    with closing(sqlite3.connect(database)) as connection:
+        connection.execute('CREATE TABLE stop_times (x)')
+        connection.execute('INSERT INTO stop_times VALUES (1)')
+        connection.commit()
+    folder = tmp_path/'var'/'schedules'
+    folder.mkdir(parents=True)
+    with database.open('rb') as source, gzip.open(folder/'subway.sqlite.gz', 'wb') as target:
+        target.write(source.read())
+    digest = hashlib.sha256((folder/'subway.sqlite.gz').read_bytes()).hexdigest()
+    (folder/'manifest.json').write_text(json.dumps({'imported_at': 'x', 'feeds': {
+        'subway': {'artifact': 'subway.sqlite.gz', 'artifact_sha256': digest}}}), encoding='utf-8')
+    monkeypatch.chdir(tmp_path)
+    with closing(ScheduleStore('var/schedules').connect('subway')) as connection:
+        assert connection.execute('SELECT x FROM stop_times').fetchone() == (1,)
