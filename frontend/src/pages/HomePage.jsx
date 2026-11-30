@@ -139,5 +139,5 @@ export default function HomePage() {
         </div>
       </div>}
       {activePage === 'explore' && <ExplorePage user={user} />}{activePage === 'planner' && <PlannerPage />}
-    </main><footer>NYC Transit Hub · Student project · {t('originalMta')}</footer></div>;
+    </main></div>;
 }

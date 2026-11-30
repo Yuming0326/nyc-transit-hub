@@ -95,13 +95,53 @@ function Place({ target }) {
   return <>{target?.id ? label.name : '—'}</>;
 }
 
+// Elevator/escalator status per station, fetched once per station id.
+const equipmentCache = new Map();
+function loadEquipment(id) {
+  if (!equipmentCache.has(id)) equipmentCache.set(id, api(`/stations/${encodeURIComponent(id)}/equipment`).catch(() => null));
+  return equipmentCache.get(id);
+}
+
+function StationAccess({ target, role }) {
+  const { t } = useI18n();
+  const [data, setData] = useState(undefined);
+  const id = target?.mode === 'subway' && target?.type === 'station' ? target.id : null;
+  useEffect(() => {
+    if (!id) return undefined;
+    let active = true;
+    setData(undefined);
+    loadEquipment(id).then(result => { if (active) setData(result); });
+    return () => { active = false; };
+  }, [id]);
+  if (!id || data === undefined) return null;
+  const items = data?.equipment || [];
+  const outages = items.filter(item => item.status === 'reported_outage');
+  const kind = item => (item.type === 'elevator' ? t('elevator') : t('escalator'));
+  const working = ['elevator', 'escalator'].filter(type => items.some(item => item.type === type && item.status === 'operational'));
+  let summary;
+  let dot = 'state-unknown';
+  if (working.length) { dot = 'state-ok'; summary = working.map(type => `${t(type)} ${t('working')}`).join(' · '); }
+  else if (data && !items.length && data.coverage === 'complete') summary = t('noElevatorsHere');
+  else if (!outages.length) summary = t('noElevatorInfo');
+  if (outages.length) dot = 'state-bad';
+  return <div className="leg-access">
+    <span className={`state-dot ${dot}`} aria-hidden="true" />
+    <div><span className="muted">♿ {t(role)} <Place target={target} />: </span>
+      {summary && <span>{summary}</span>}
+      {outages.map(item => <div key={item.id} className="access-outage"><strong>{kind(item)} {t('outOfService')}</strong> · {item.description}{item.return_to_service_at ? ` · ${t('estimatedReturn')} ${new Date(item.return_to_service_at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : ''}</div>)}
+    </div>
+  </div>;
+}
+
 function Leg({ leg }) {
   const { t } = useI18n();
   const walk = leg.mode === 'walk';
+  const count = Array.isArray(leg.stop_ids) ? leg.stop_ids.length - 1 : 0;
   const badge = walk ? <span className="route walk" aria-hidden="true">🚶</span> : <span className={`route${leg.mode === 'bus' ? ' bus' : ''}`} data-route={leg.mode === 'bus' ? undefined : lineLabel(leg.route_id)}>{leg.mode === 'bus' ? leg.route_id : lineLabel(leg.route_id)}</span>;
   return <li>{badge}<div>
     <strong>{walk ? <>{t('walkTo')} <Place target={leg.to} /></> : <>{t(leg.mode === 'bus' ? 'takeBus' : 'takeSubway')} {leg.mode === 'bus' ? leg.route_id : lineLabel(leg.route_id)}</>}</strong>
-    <small>{walk ? `${minutes(leg.duration_seconds)} min` : <>{clock(leg.departure_time)} <Place target={leg.from} /> → {clock(leg.arrival_time)} <Place target={leg.to} />{Array.isArray(leg.stop_ids) && leg.stop_ids.length > 1 ? ` · ${leg.stop_ids.length - 1} ${t('stops')}` : ''}</>}</small>
+    <small>{walk ? `${minutes(leg.duration_seconds)} min` : <>{clock(leg.departure_time)} <Place target={leg.from} /> → {clock(leg.arrival_time)} <Place target={leg.to} />{count > 0 ? ` · ${count} ${t(count === 1 ? 'stop' : 'stops')}` : ''}</>}</small>
+    {leg.mode === 'subway' && <><StationAccess target={leg.from} role="boardAt" /><StationAccess target={leg.to} role="exitAt" /></>}
   </div></li>;
 }
 
