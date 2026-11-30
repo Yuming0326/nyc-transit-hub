@@ -8,6 +8,7 @@ import PlannerPage from './PlannerPage';
 import SubscribeToggle from '../components/SubscribeToggle';
 import NotificationBell from '../components/NotificationBell';
 import { api } from '../services/api';
+import { mergeComplexes, primaryId } from '../services/complexes';
 import { auth, logIn, logOut } from '../services/firebase';
 import { useI18n } from '../i18n';
 
@@ -48,8 +49,9 @@ export default function HomePage() {
     setStationsLoading(true); setStationsError('');
     api('/stations', { signal: controller.signal }).then(data => {
       if (!Array.isArray(data?.stations)) throw new Error('Invalid stations response.');
-      const next = data.stations.filter(item => item?.id && item?.name).map(item => ({ ...item, routes: Array.isArray(item.routes) ? item.routes : [] }));
-      setStations(next); setSelected(current => next.some(item => item.id === current) ? current : (next[0]?.id || ''));
+      // Platforms of one station complex (e.g. Fulton St 2/3, 4/5, A/C, J/Z) are merged into one station.
+      const next = mergeComplexes(data.stations.filter(item => item?.id && item?.name).map(item => ({ ...item, routes: Array.isArray(item.routes) ? item.routes : [] })));
+      setStations(next); setSelected(current => next.some(item => item.id === primaryId(current)) ? primaryId(current) : (next[0]?.id || ''));
     }).catch(error => { if (!controller.signal.aborted) setStationsError(error.message); }).finally(() => { clearTimeout(timer); if (!controller.signal.aborted) setStationsLoading(false); });
     return () => { clearTimeout(timer); controller.abort(); };
   }, [stationRequest]);
@@ -68,19 +70,24 @@ export default function HomePage() {
   }, [user, favoritesRequest]);
 
   const station = stations.find(item => item.id === selected);
-  const saved = favorites.some(item => item.station_id === selected);
+  const saved = favorites.some(item => primaryId(item.station_id) === selected);
+  // Older saves may point at another platform of the same complex; show each complex once.
+  const savedStations = favorites.filter((item, index) => favorites.findIndex(other => primaryId(other.station_id) === primaryId(item.station_id)) === index);
   async function toggleFavorite(stationId = selected) {
     if (!user || !stationId || favoritesLoading || favoritesError || busy) return;
-    const isSaved = favorites.some(item => item.station_id === stationId);
+    stationId = primaryId(stationId);
+    const matching = favorites.filter(item => primaryId(item.station_id) === stationId).map(item => item.station_id);
+    const isSaved = matching.length > 0;
     const owner = user.uid;
     setBusy(true); setFavoritesError('');
     try {
-      await api(isSaved ? `/favorites/${encodeURIComponent(stationId)}` : '/favorites', isSaved ? { method: 'DELETE', signal: AbortSignal.timeout(45000) } : { method: 'POST', body: JSON.stringify({ station_id: stationId }), signal: AbortSignal.timeout(45000) });
-      if (auth.currentUser?.uid === owner) setFavorites(previous => isSaved ? previous.filter(item => item.station_id !== stationId) : [...previous, { station_id: stationId }]);
+      if (isSaved) for (const id of matching) await api(`/favorites/${encodeURIComponent(id)}`, { method: 'DELETE', signal: AbortSignal.timeout(45000) });
+      else await api('/favorites', { method: 'POST', body: JSON.stringify({ station_id: stationId }), signal: AbortSignal.timeout(45000) });
+      if (auth.currentUser?.uid === owner) setFavorites(previous => isSaved ? previous.filter(item => !matching.includes(item.station_id)) : [...previous, { station_id: stationId }]);
     } catch (error) { if (auth.currentUser?.uid === owner) setFavoritesError(error.message); } finally { setBusy(false); }
   }
   function pickStation(stationId) {
-    setSelected(stationId); setQuery('');
+    setSelected(primaryId(stationId)); setQuery('');
     // The clicked result disappears with the cleared search, so move focus to the station heading.
     setTimeout(() => globalThis.document?.getElementById('station-title')?.focus(), 0);
   }
@@ -116,11 +123,11 @@ export default function HomePage() {
             {!auth ? <p className="muted">{t('accountsUnavailable')}</p> : authLoading ? <p role="status">{t('loading')}</p> : !user ? <p className="muted">{t('signInToSaveStations')}</p> : <>
               {favoritesLoading && <p role="status">{t('loading')}</p>}
               {favoritesError && <div className="state-message"><p className="error" role="alert">{favoritesError}</p><button type="button" onClick={() => setFavoritesRequest(value => value + 1)}>{t('retrySavedStations')}</button></div>}
-              {favorites.length > 0 && <ul className="row-list">{favorites.map(item => {
-                const saved = stations.find(value => value.id === item.station_id);
+              {savedStations.length > 0 && <ul className="row-list">{savedStations.map(item => {
+                const saved = stations.find(value => value.id === primaryId(item.station_id));
                 const name = saved?.name || item.station_id;
                 return <li key={item.station_id} className="row-item">
-                  <button type="button" className="row-main" aria-pressed={selected === item.station_id} disabled={!saved} onClick={() => pickStation(item.station_id)}><span className="row-text"><strong>{name}</strong></span><span className="bullets" aria-hidden="true">{stationLines(saved?.routes).map(route => <span key={route} className="route small" data-route={route}>{route}</span>)}</span></button>
+                  <button type="button" className="row-main" aria-pressed={selected === saved?.id} disabled={!saved} onClick={() => pickStation(saved.id)}><span className="row-text"><strong>{name}</strong></span><span className="bullets" aria-hidden="true">{stationLines(saved?.routes).map(route => <span key={route} className="route small" data-route={route}>{route}</span>)}</span></button>
                   <button type="button" className="star-button is-saved" aria-pressed="true" aria-label={`${t('removeSaved')}: ${name}`} disabled={busy || favoritesLoading} onClick={() => toggleFavorite(item.station_id)}><span aria-hidden="true">★</span></button>
                 </li>;
               })}</ul>}

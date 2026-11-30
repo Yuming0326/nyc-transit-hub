@@ -4,6 +4,7 @@ import ResourceState from '../components/ResourceState';
 import { rememberTargetName, useTargetLabel } from '../hooks/useTargetLabel';
 import { useI18n } from '../i18n';
 import { lineLabel, stationLines } from '../services/lines';
+import { mergeComplexes } from '../services/complexes';
 
 const Bullets = ({ routes }) => <span className="bullets" aria-hidden="true">{stationLines(routes).map(route => <span key={route} className="route small" data-route={route}>{route}</span>)}</span>;
 
@@ -47,7 +48,7 @@ function SubwayPicker({ id, onPick }) {
   return <>
     <div className="search-box"><span aria-hidden="true">⌕</span><input id={id} type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder={t('searchStationsHint')} autoComplete="off" /></div>
     <SearchStatus state={search} />
-    {query.trim() && <ul className="row-list picker-results">{search.rows.slice(0, 8).map(station => <li key={station.id} className="row-item"><button type="button" className="row-main" onClick={() => onPick({ type: 'station', mode: 'subway', id: station.id, name: station.name })}><span className="row-text"><strong>{station.name}</strong></span><Bullets routes={station.routes} /></button></li>)}</ul>}
+    {query.trim() && <ul className="row-list picker-results">{mergeComplexes(search.rows).slice(0, 8).map(station => <li key={station.id} className="row-item"><button type="button" className="row-main" onClick={() => onPick({ type: 'station', mode: 'subway', id: station.id, name: station.name })}><span className="row-text"><strong>{station.name}</strong></span><Bullets routes={station.routes} /></button></li>)}</ul>}
   </>;
 }
 
