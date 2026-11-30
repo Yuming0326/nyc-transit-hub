@@ -204,7 +204,7 @@ export default function PlannerPage() {
     if (Number.isNaN(when.getTime())) { setState({ data: null, loading: false, error: t('invalidDeparture') }); return; }
     setState(previous => ({ ...previous, loading: true, error: '' }));
     try {
-      const data = await api('/journeys', { method: 'POST', signal: AbortSignal.timeout(60000), body: JSON.stringify({ origin: { type: origin.type, mode: origin.mode, id: origin.id }, destination: { type: destination.type, mode: destination.mode, id: destination.id }, departure_time: when.toISOString(), modes, optimization: 'fewest_transfers' }) });
+      const data = await api('/journeys', { method: 'POST', signal: AbortSignal.timeout(120000), body: JSON.stringify({ origin: { type: origin.type, mode: origin.mode, id: origin.id }, destination: { type: destination.type, mode: destination.mode, id: destination.id }, departure_time: when.toISOString(), modes, optimization: 'fewest_transfers' }) });
       setState({ data, loading: false, error: '' });
     } catch (error) { setState({ data: null, loading: false, error: error.name === 'TimeoutError' ? t('timedOut') : error.message }); }
   }
@@ -220,6 +220,7 @@ export default function PlannerPage() {
     <label htmlFor="departure">{t('departure')}</label><input id="departure" type="datetime-local" value={departure} onChange={event => setDeparture(event.target.value)} required />
     <button className="primary" aria-disabled={state.loading} type="submit">{state.loading ? t('planning') : t('findJourneys')}</button>
   </form></div><div className="dash-main"><section className="panel" aria-live="polite" aria-busy={state.loading}><h2>{t('journeyOptions')}</h2><ResourceState {...state} empty={Boolean(state.data) && !journeys.length} emptyMessage={state.data?.no_path_reason === 'no_service_in_window' ? t('noServiceInWindow') : state.data?.no_path_reason ? `${t('noJourney')} (${state.data.no_path_reason.replaceAll('_', ' ')})` : t('noJourney')}>
+    {state.loading && modes.includes('bus') && <p className="muted">{t('busPlanSlow')}</p>}
     {!state.data && !state.loading && !state.error && <p>{t('plannerEmpty')}</p>}
     {journeys.map((journey, index) => <article className="journey" key={journey.id}><h3>{t('option')} {index + 1}</h3>
       <p className="journey-summary"><strong>{clock(journey.departure_time)} – {clock(journey.arrival_time)}</strong> · {minutes(journey.duration_seconds)} min · {journey.transfers} {t(journey.transfers === 1 ? 'transfer' : 'transfers')}</p>
