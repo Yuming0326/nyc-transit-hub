@@ -116,9 +116,17 @@ export default function HomePage() {
     setTimeout(() => globalThis.document?.getElementById('station-title')?.focus(), 0);
   }
   async function changeAuth() {
-    setBusy(true); setAuthError('');
-    try { if (user) await logOut(); else await logIn(); }
-    catch (error) { setAuthError(error.code === 'auth/popup-closed-by-user' ? 'Sign-in was canceled.' : error.message); }
+    setAuthError('');
+    // Sign-in does not lock the button: after the Google popup is closed, Firebase can take several seconds
+    // (or, with some browser popup policies, never) to report the cancel. Clicking again replaces the popup.
+    if (!user) {
+      try { await logIn(); }
+      catch (error) { setAuthError(error.message); }
+      return;
+    }
+    setBusy(true);
+    try { await logOut(); }
+    catch (error) { setAuthError(error.message); }
     finally { setBusy(false); }
   }
   const status = { live: [t('liveMode'), 'status-live'], demo: [t('demoMode'), 'status-demo'], unknown: [t('modeUnavailable'), 'status-offline'], loading: [t('checkingBackend'), 'status-pending'] }[transitMode];
