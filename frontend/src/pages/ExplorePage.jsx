@@ -156,7 +156,6 @@ export default function ExplorePage({ user }) {
   const [query, setQuery] = useState('');
   const [busFilter, setBusFilter] = useState('');
   const [stopQuery, setStopQuery] = useState('');
-  const [showAllStops, setShowAllStops] = useState(false);
 
   // Fetch the full route list once per mode and filter locally, so typing never waits on the network.
   const routes = useApiResource(`/${mode}/routes`);
@@ -204,14 +203,22 @@ export default function ExplorePage({ user }) {
   const entityRows = !Array.isArray(entities) ? [] : mode === 'bus' ? entities
     : entities.map(item => complexOf.get(item.id) || item).filter((item, index, rows) => rows.findIndex(other => primaryId(other.id) === primaryId(item.id)) === index);
   const stopMatches = stopQuery.trim() ? entityRows.filter(item => item.name.toLowerCase().includes(stopQuery.trim().toLowerCase())) : entityRows;
-  const visibleStops = showAllStops || stopQuery.trim() ? stopMatches : stopMatches.slice(0, STOP_LIMIT);
+  const visibleStops = stopMatches;
+  // The station list scrolls; keep the chosen station (e.g. picked on the map) in view.
+  const stopListRef = useRef(null);
+  useEffect(() => {
+    const list = stopListRef.current;
+    const row = list?.querySelector('[aria-pressed="true"]')?.closest('li');
+    // Scroll only the list (not the page) so the chosen row sits in the middle.
+    if (row && (row.offsetTop < list.scrollTop || row.offsetTop + row.offsetHeight > list.scrollTop + list.clientHeight)) list.scrollTop = row.offsetTop - list.clientHeight / 2 + row.offsetHeight / 2;
+  }, [selected?.id]);
   const vehicleRows = Array.isArray(vehicles.data?.vehicles) ? vehicles.data.vehicles : [];
 
-  function resetRoute() { setRouteId(''); setSelected(null); setStopQuery(''); setShowAllStops(false); }
+  function resetRoute() { setRouteId(''); setSelected(null); setStopQuery(''); }
   function changeMode(next) { if (next === mode) return; setMode(next); resetRoute(); setQuery(''); setBusFilter(''); }
-  function chooseRoute(id) { setRouteId(id); setSelected(null); setStopQuery(''); setShowAllStops(false); }
+  function chooseRoute(id) { setRouteId(id); setSelected(null); setStopQuery(''); }
   function openSaved(target, data) {
-    setMode(target.mode); setQuery(''); setStopQuery(''); setShowAllStops(false);
+    setMode(target.mode); setQuery(''); setStopQuery('');
     if (target.type === 'route') { setRouteId(target.id); setSelected(null); return; }
     // A saved bus stop opens on one of its routes so the map and arrivals have context.
     const routeIds = Array.isArray(data?.route_ids) ? data.route_ids : [];
@@ -303,14 +310,13 @@ export default function ExplorePage({ user }) {
           <ResourceState {...detail} onRetry={detail.reload} empty={Boolean(detail.data) && !entityRows.length} emptyMessage={t('noStops')}>
             <div className="stops-heading"><h3>{mode === 'bus' ? s.stops : s.stations} <span className="muted">· {entityRows.length}</span></h3></div>
             {entityRows.length > STOP_LIMIT && <div className="search-box small-search"><span aria-hidden="true">⌕</span><label htmlFor="stop-filter" className="visually-hidden">{s.filterStops}</label><input id="stop-filter" type="search" autoComplete="off" value={stopQuery} onChange={event => setStopQuery(event.target.value)} placeholder={s.filterStops} /></div>}
-            <ul className="row-list stop-list" style={{ '--line-color': routeColor(routeId, mode) }}>
+            <ul ref={stopListRef} className="row-list stop-list" style={{ '--line-color': routeColor(routeId, mode) }}>
               {visibleStops.map(entity => <li key={entity.id} className="row-item"><button type="button" className="row-main" aria-pressed={selected?.id === entity.id} onClick={() => setSelected(entity)}>
                 <span className="row-text"><strong>{entity.name}</strong></span>
                 {mode === 'subway' && Array.isArray(entity.routes) && <span className="bullets" aria-hidden="true">{stationLines(entity.routes).filter(route => route !== lineOf(routeId)).slice(0, 6).map(route => <span key={route} className="route small" data-route={route}>{route}</span>)}</span>}
               </button></li>)}
             </ul>
             {stopQuery.trim() && !stopMatches.length && <p className="muted">{s.noStopMatch}</p>}
-            {!stopQuery.trim() && entityRows.length > STOP_LIMIT && <button type="button" className="link-button" onClick={() => setShowAllStops(value => !value)}>{showAllStops ? s.showFewer : s.showAll(entityRows.length)}</button>}
           </ResourceState>
         </>}
       </section>
