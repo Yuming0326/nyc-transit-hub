@@ -5,6 +5,7 @@ import { rememberTargetName, useTargetLabel } from '../hooks/useTargetLabel';
 import { useI18n } from '../i18n';
 import { lineLabel, stationLines } from '../services/lines';
 import { mergeComplexes } from '../services/complexes';
+import { legHeadsigns, loadPatterns } from '../services/directions';
 
 const Bullets = ({ routes }) => <span className="bullets" aria-hidden="true">{stationLines(routes).map(route => <span key={route} className="route small" data-route={route}>{route}</span>)}</span>;
 
@@ -132,8 +133,20 @@ function LegAccess({ leg }) {
   </details>;
 }
 
+function useHeadsigns(leg) {
+  const [headsigns, setHeadsigns] = useState([]);
+  useEffect(() => {
+    if (leg.mode !== 'subway') return undefined;
+    let active = true;
+    loadPatterns().then(all => { if (active) setHeadsigns(legHeadsigns(all, leg)); });
+    return () => { active = false; };
+  }, [leg]);
+  return headsigns;
+}
+
 function Leg({ leg, next }) {
   const { t } = useI18n();
+  const headsigns = useHeadsigns(leg);
   const walk = leg.mode === 'walk';
   const count = Array.isArray(leg.stop_ids) ? leg.stop_ids.length - 1 : 0;
   const name = item => (item.mode === 'bus' ? item.route_id : lineLabel(item.route_id));
@@ -141,6 +154,7 @@ function Leg({ leg, next }) {
   const badge = walk ? <span className="route walk" aria-hidden="true">🚶</span> : bullet(leg);
   return <li>{badge}<div className="grow">
     <strong>{walk ? <>{t('walkTo')} <Place target={leg.to} /></> : <>{t(leg.mode === 'bus' ? 'takeBus' : 'takeSubway')} {name(leg)}</>}</strong>
+    {headsigns.length > 0 && <p className="leg-direction">{t('toward')} <strong>{headsigns.slice(0, 2).join(` ${t('or')} `)}</strong>{headsigns.length > 2 ? ` (+${headsigns.length - 2})` : ''}</p>}
     <small>{walk ? `${minutes(leg.duration_seconds)} min` : <>{clock(leg.departure_time)} <Place target={leg.from} /> → {clock(leg.arrival_time)}{count > 0 ? ` · ${count} ${t(count === 1 ? 'stop' : 'stops')}` : ''}</>}</small>
     {!walk && <div className={`get-off${next ? ' is-transfer' : ''}`}>
       <span>{t('getOffAt')} <strong><Place target={leg.to} /></strong></span>
