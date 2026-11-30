@@ -19,7 +19,9 @@
 .locate-button{width:100%;font-weight:600}.link-button{border:0;padding:4px 6px;font-size:13px}
 .alerts-panel{padding:16px 20px}.alerts-panel h2{font-size:16px;margin:0}.alerts-panel.has-alerts{border-color:#e7ce75;background:#fffaf0}.alerts-panel.has-alerts h2{color:#7a5700;margin-bottom:8px}.alerts-panel>p{margin:6px 0 0}
 .alerts-panel .alert{border-left:3px solid #edb52d;padding:6px 0 6px 12px;margin-top:8px}.alerts-panel .alert summary{cursor:pointer;display:flex;align-items:center;gap:8px;list-style-position:outside}.alerts-panel .alert summary .bullets{flex:0 0 auto}.alerts-panel .alert p{margin:6px 0}
-.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}.chip{border-radius:999px;padding:5px 12px;font-size:13px;display:inline-flex;align-items:center}.chip[aria-pressed=true]{background:#173f31;border-color:#173f31;color:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:8px 8px;margin:0 0 12px}.chip{border-radius:999px;padding:7px 14px;font-size:13px;line-height:1.2;display:inline-flex;align-items:center}
+/* A chip row right under a search box needs breathing room (also overrides page CSS loaded earlier). */
+.search-box+.chips,.chips.borough-chips{margin-top:12px}.chip[aria-pressed=true]{background:#173f31;border-color:#173f31;color:#fff}
 .arrivals{list-style:none;margin:0;padding:0}.arrival .eta{margin-left:auto;text-align:right;white-space:nowrap}.arrival .eta b{display:block;font-size:20px}.arrival .eta small{margin:0}.arrival{padding:14px 0}
 .source-line{display:flex;flex-wrap:wrap;gap:6px 14px;margin:14px 0 0}
 .timetable{padding:0}.timetable summary{cursor:pointer;padding:18px 24px;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}.timetable[open] summary{border-bottom:1px solid #e4eaed}.schedule-panel{padding:16px 24px 20px}.schedule-panel .panel-heading p{margin:0}
